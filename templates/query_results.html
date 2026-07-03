@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="flex-1 flex items-start justify-center p-6 md:p-12 overflow-y-auto">
+    <div class="w-full max-w-2xl animate__animated animate__fadeInUp">
+        <div class="glass-panel rounded-2xl p-8 md:p-10 border border-white/10 shadow-2xl relative overflow-hidden">
+            <div class="absolute -right-20 -top-20 w-40 h-40 bg-brand-500/10 rounded-full blur-3xl pointer-events-none">
+            </div>
+
+            <div class="flex items-center space-x-3 mb-6 border-b border-white/5 pb-5">
+                <div
+                    class="h-10 w-10 rounded-xl bg-gradient-to-tr from-brand-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-brand-500/25">
+                    <i class="fa-solid fa-magnifying-glass-chart text-white text-lg"></i>
+                </div>
+                <div>
+                    <h2 class="text-xl font-bold font-outfit text-white">Query Results</h2>
+                    <p class="text-[10px] text-dark-400 uppercase tracking-widest font-semibold">Database Query Response
+                    </p>
+                </div>
+            </div>
+
+            <div class="bg-brand-500/5 border border-brand-500/15 rounded-xl p-4 mb-5">
+                <div class="flex items-center space-x-2 mb-1.5">
+                    <i class="fa-solid fa-terminal text-brand-400 text-xs"></i>
+                    <h4 class="text-xs font-bold text-brand-300 uppercase tracking-wider">Query</h4>
+                </div>
+                <p class="text-sm text-dark-200 leading-relaxed">{{ query }}</p>
+            </div>
+
+            <div class="bg-white/[0.02] border border-white/5 rounded-xl p-5">
+                <div class="flex items-center space-x-2 mb-3">
+                    <i class="fa-solid fa-database text-emerald-400 text-xs"></i>
+                    <h4 class="text-xs font-bold text-emerald-300 uppercase tracking-wider">Answer</h4>
+                </div>
+                <p class="text-sm text-dark-200 leading-relaxed">{{ answer }}</p>
+            </div>
+
+            <div class="mt-8 flex flex-wrap gap-3">
+                <a href="/query_db"
+                    class="bg-gradient-to-r from-brand-500 to-indigo-600 text-white font-semibold py-2.5 px-5 rounded-xl shadow-lg shadow-brand-500/10 hover:shadow-brand-500/25 transition-all duration-300 flex items-center space-x-2 border border-white/10 hover:brightness-110 active:scale-[0.98] text-sm">
+                    <i class="fa-solid fa-rotate-right text-xs"></i>
+                    <span>Ask Another</span>
+                </a>
+                <a href="/"
+                    class="bg-white/5 hover:bg-white/10 text-white border border-white/10 hover:border-white/20 transition-all font-semibold py-2.5 px-5 rounded-xl text-sm flex items-center space-x-2">
+                    <i class="fa-solid fa-home text-xs"></i>
+                    <span>Home</span>
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

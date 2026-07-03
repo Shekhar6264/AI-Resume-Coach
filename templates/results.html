@@ -1,0 +1,534 @@
+{% extends "base.html" %}
+
+{% block extra_head %}
+<style>
+    /* Styling for rendered markdown */
+    .markdown-content h1, .markdown-content h2, .markdown-content h3 {
+        font-family: 'Outfit', sans-serif;
+        color: #ffffff;
+        font-weight: 700;
+        margin-top: 1.5rem;
+        margin-bottom: 0.75rem;
+    }
+    .markdown-content p {
+        color: #b1b9c2;
+        line-height: 1.6;
+        margin-bottom: 1rem;
+        font-size: 0.95rem;
+    }
+    .markdown-content ul, .markdown-content ol {
+        margin-bottom: 1.25rem;
+        padding-left: 1.5rem;
+        color: #b1b9c2;
+    }
+    .markdown-content ul { list-style-type: disc; }
+    .markdown-content ol { list-style-type: decimal; }
+    .markdown-content li {
+        margin-bottom: 0.5rem;
+        line-height: 1.5;
+        font-size: 0.92rem;
+    }
+    .markdown-content li strong {
+        color: #ffffff;
+    }
+    .markdown-content strong {
+        color: #ffffff;
+        font-weight: 600;
+    }
+    .markdown-content blockquote {
+        border-left: 4px solid #0e8ce4;
+        background: rgba(14, 140, 228, 0.05);
+        padding: 0.75rem 1rem;
+        margin: 1.25rem 0;
+        border-radius: 0 8px 8px 0;
+    }
+    .markdown-content blockquote p {
+        margin-bottom: 0;
+        font-style: italic;
+    }
+    .markdown-content hr {
+        border: 0;
+        border-top: 1px solid rgba(255,255,255,0.08);
+        margin: 1.5rem 0;
+    }
+    .progress-ring {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .progress-ring circle.progress-bar {
+        transform: rotate(-90deg);
+        transform-origin: 50% 50%;
+        stroke-linecap: round;
+        transition: stroke-dashoffset 1.2s ease;
+    }
+    .markdown-content h1 { font-size: 1.5rem; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 0.5rem; }
+    .markdown-content h2 { font-size: 1.25rem; }
+    .markdown-content h3 { font-size: 1.1rem; }
+
+    .markdown-content p {
+        color: #b1b9c2;
+        line-height: 1.6;
+        margin-bottom: 1rem;
+        font-size: 0.95rem;
+    }
+    .markdown-content ul, .markdown-content ol {
+        margin-bottom: 1.25rem;
+        padding-left: 1.5rem;
+        color: #b1b9c2;
+    }
+    .markdown-content ul { list-style-type: disc; }
+    .markdown-content ol { list-style-type: decimal; }
+    .markdown-content li {
+        margin-bottom: 0.5rem;
+        line-height: 1.5;
+        font-size: 0.92rem;
+    }
+    .markdown-content li strong {
+        color: #ffffff;
+    }
+    .markdown-content strong {
+        color: #ffffff;
+        font-weight: 600;
+    }
+    .markdown-content blockquote {
+        border-left: 4px solid #0e8ce4;
+        background: rgba(14, 140, 228, 0.05);
+        padding: 0.75rem 1rem;
+        margin: 1.25rem 0;
+        border-radius: 0 8px 8px 0;
+    }
+    .markdown-content blockquote p {
+        margin-bottom: 0;
+        font-style: italic;
+    }
+    .markdown-content hr {
+        border: 0;
+        border-top: 1px solid rgba(255,255,255,0.08);
+        margin: 1.5rem 0;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="flex-1 flex flex-col md:flex-row overflow-hidden h-full">
+    <!-- Sidebar -->
+    <aside class="w-full md:w-80 bg-dark-900 border-r border-white/5 flex flex-col shrink-0 overflow-y-auto">
+        <!-- File Info Section -->
+        <div class="p-6 border-b border-white/5 space-y-4">
+            <h4 class="text-xs font-bold text-dark-400 uppercase tracking-widest">Document Details</h4>
+            
+            <div class="glass-card rounded-xl p-4 flex items-center space-x-3.5 border border-white/5">
+                <div class="h-10 w-10 rounded-lg bg-red-500/10 border border-red-500/20 flex items-center justify-center text-red-400">
+                    <i class="fa-solid fa-file-pdf text-xl"></i>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <h5 class="text-xs font-semibold text-white truncate" title="{{ filename }}">{{ filename }}</h5>
+                    <p class="text-[10px] text-dark-400 mt-0.5">Uploaded Active Resume</p>
+                </div>
+            </div>
+            
+            <a href="/" class="w-full bg-white/5 hover:bg-white/10 text-white border border-white/10 hover:border-white/20 transition-all font-semibold py-2.5 px-4 rounded-xl text-xs flex items-center justify-center space-x-2">
+                <i class="fa-solid fa-arrow-up-from-bracket"></i>
+                <span>Upload New Resume</span>
+            </a>
+        </div>
+        
+        <!-- Quick Coaching Prompts -->
+        <div class="p-6 flex-1 space-y-4">
+            <h4 class="text-xs font-bold text-dark-400 uppercase tracking-widest">Quick AI Coach Actions</h4>
+            
+            <div class="space-y-2">
+                <button onclick="askCoach('What are the top 3 weaknesses in this resume?')" class="w-full text-left bg-white/[0.02] hover:bg-brand-500/5 hover:text-brand-300 border border-white/5 hover:border-brand-500/20 text-dark-200 p-3 rounded-xl text-xs transition duration-200 flex items-center justify-between group">
+                    <span>Analyze Weaknesses & Gaps</span>
+                    <i class="fa-solid fa-chevron-right text-[10px] text-dark-500 group-hover:text-brand-400 group-hover:translate-x-0.5 transition-all"></i>
+                </button>
+                <button onclick="askCoach('Give me 5 suggestions to improve the Experience section.')" class="w-full text-left bg-white/[0.02] hover:bg-brand-500/5 hover:text-brand-300 border border-white/5 hover:border-brand-500/20 text-dark-200 p-3 rounded-xl text-xs transition duration-200 flex items-center justify-between group">
+                    <span>Enhance Professional Experience</span>
+                    <i class="fa-solid fa-chevron-right text-[10px] text-dark-500 group-hover:text-brand-400 group-hover:translate-x-0.5 transition-all"></i>
+                </button>
+                <button onclick="askCoach('What roles or companies would be a good fit for me based on this resume?')" class="w-full text-left bg-white/[0.02] hover:bg-brand-500/5 hover:text-brand-300 border border-white/5 hover:border-brand-500/20 text-dark-200 p-3 rounded-xl text-xs transition duration-200 flex items-center justify-between group">
+                    <span>Identify Target Roles & Industries</span>
+                    <i class="fa-solid fa-chevron-right text-[10px] text-dark-500 group-hover:text-brand-400 group-hover:translate-x-0.5 transition-all"></i>
+                </button>
+                <button onclick="askCoach('Can you write a highly impactful, punchy LinkedIn Bio or Profile Summary based on my resume?')" class="w-full text-left bg-white/[0.02] hover:bg-brand-500/5 hover:text-brand-300 border border-white/5 hover:border-brand-500/20 text-dark-200 p-3 rounded-xl text-xs transition duration-200 flex items-center justify-between group">
+                    <span>Generate LinkedIn Profile Summary</span>
+                    <i class="fa-solid fa-chevron-right text-[10px] text-dark-500 group-hover:text-brand-400 group-hover:translate-x-0.5 transition-all"></i>
+                </button>
+            </div>
+        </div>
+        
+        <!-- Status Panel -->
+        <div class="p-6 border-t border-white/5 bg-dark-950/50">
+            <div class="flex flex-col space-y-1.5 text-[11px] text-dark-400">
+                <div class="flex items-center justify-between">
+                    <span class="flex items-center space-x-1.5">
+                        <i class="fa-solid fa-microchip-ai text-brand-400"></i>
+                        <span>Cognitive Engine</span>
+                    </span>
+                    <span class="font-mono text-dark-200 font-semibold bg-white/5 border border-white/10 px-1.5 py-0.5 rounded">RAG Model Active</span>
+                </div>
+                {% if llm_provider %}
+                <div class="flex items-center justify-between text-[10px] border-t border-white/5 pt-1.5 mt-1">
+                    <span>Active LLM:</span>
+                    <span class="text-brand-300 font-semibold font-outfit">{{ llm_provider }}</span>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </aside>
+
+    <!-- Main Workspace (Tabbed) -->
+    <section class="flex-1 flex flex-col overflow-hidden bg-dark-950">
+        <!-- Tabs Header -->
+        <div class="flex border-b border-white/5 bg-dark-900 px-6">
+            <button id="tab-btn-analysis" onclick="switchTab('analysis')" class="py-4 px-4 font-outfit text-sm font-semibold border-b-2 border-brand-500 text-white transition-all focus:outline-none">
+                <i class="fa-solid fa-chart-line mr-2 text-brand-400"></i>
+                Resume Evaluation SWOT
+            </button>
+            <button id="tab-btn-chat" onclick="switchTab('chat')" class="py-4 px-4 font-outfit text-sm font-semibold border-b-2 border-transparent text-dark-400 hover:text-white transition-all focus:outline-none flex items-center">
+                <i class="fa-solid fa-comments-question-check mr-2 text-dark-500"></i>
+                <span>AI Career Coaching Assistant</span>
+                <span class="ml-2 w-2 h-2 rounded-full bg-brand-500 animate-pulse"></span>
+            </button>
+        </div>
+
+        <!-- Tab Content Viewport -->
+        <div class="flex-1 overflow-hidden relative">
+            
+            <!-- TAB 1: Resume Analysis -->
+            <div id="tab-analysis" class="absolute inset-0 p-6 md:p-8 overflow-y-auto space-y-6">
+                <!-- Inner Panel container -->
+                <div class="glass-panel border border-white/5 rounded-2xl p-6 md:p-8 max-w-4xl mx-auto shadow-2xl relative">
+                    <div class="flex justify-between items-center mb-6 border-b border-white/5 pb-4">
+                        <div class="flex items-center space-x-3">
+                            <div class="h-8 w-8 rounded-lg bg-brand-500/10 flex items-center justify-center text-brand-400 border border-brand-500/20">
+                                <i class="fa-solid fa-clipboard-check"></i>
+                            </div>
+                            <div>
+                                <h3 class="text-lg font-bold font-outfit text-white">Comprehensive Career Coach Assessment</h3>
+                                <p class="text-xs text-dark-400">Resume evaluation, role fit signals, and AI career coaching insights.</p>
+                            </div>
+                        </div>
+                        <button onclick="printAnalysis()" class="text-xs text-dark-300 hover:text-white transition bg-white/5 border border-white/10 px-3 py-1.5 rounded-lg flex items-center space-x-1.5">
+                            <i class="fa-solid fa-print"></i>
+                            <span>Print Report</span>
+                        </button>
+                    </div>
+
+                    <!-- Hidden container holding raw markdown text -->
+                    <div id="raw-markdown-content" class="hidden">{{ resume_analysis }}</div>
+                    
+                    <!-- Beautifully rendered Markdown output -->
+                    <div id="formatted-analysis" class="markdown-content animate__animated animate__fadeIn">
+                        <div class="flex flex-col items-center justify-center py-12 text-dark-400">
+                            <i class="fa-solid fa-spinner animate-spin text-2xl text-brand-400 mb-3"></i>
+                            <p class="text-xs">Formatting evaluation...</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 2: AI Coach Chat Assistant -->
+            <div id="tab-chat" class="absolute inset-0 hidden flex flex-col">
+                <!-- Chat Message log -->
+                <div id="chat-messages" class="flex-1 overflow-y-auto p-6 md:p-8 space-y-6 max-w-4xl w-full mx-auto">
+                    <!-- Initial Welcome Message -->
+                    <div class="flex items-start space-x-4">
+                        <div class="h-9 w-9 rounded-xl bg-gradient-to-tr from-brand-500 to-indigo-600 flex items-center justify-center text-white text-xs shrink-0 shadow-lg shadow-brand-500/10">
+                            <i class="fa-solid fa-brain"></i>
+                        </div>
+                        <div class="bg-white/5 border border-white/5 rounded-2xl rounded-tl-none p-4 max-w-[80%]">
+                            <p class="text-sm text-dark-200 leading-relaxed">
+                                Hello! I'm your AI Career Coach. I've analyzed and indexed your resume, <strong>{{ filename }}</strong>. 
+                            </p>
+                            <p class="text-sm text-dark-200 leading-relaxed mt-2">
+                                Ask me anything about it! You can request help rewriting bullet points, generating interview answers, finding missing skills, or assessing fits for specific roles.
+                            </p>
+                            
+                            <!-- Prompt Chips -->
+                            <div class="mt-4 flex flex-wrap gap-2">
+                                <button onclick="askCoach('What key technical skills are missing from this resume?')" class="text-[11px] bg-white/5 hover:bg-brand-500/10 border border-white/10 hover:border-brand-500/20 text-dark-300 hover:text-brand-300 px-3 py-1.5 rounded-full transition duration-150">
+                                    "Which skills are missing?"
+                                </button>
+                                <button onclick="askCoach('Help me rewrite the bullet points under my last job to sound more outcome-driven.')" class="text-[11px] bg-white/5 hover:bg-brand-500/10 border border-white/10 hover:border-brand-500/20 text-dark-300 hover:text-brand-300 px-3 py-1.5 rounded-full transition duration-150">
+                                    "Improve my bullet points"
+                                </button>
+                                <button onclick="askCoach('Give me 3 tailored behavioral interview questions based on my background.')" class="text-[11px] bg-white/5 hover:bg-brand-500/10 border border-white/10 hover:border-brand-500/20 text-dark-300 hover:text-brand-300 px-3 py-1.5 rounded-full transition duration-150">
+                                    "Tailored interview questions"
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Chat Input bar -->
+                <div class="border-t border-white/5 bg-dark-900/50 p-6 md:p-8">
+                    <form id="chat-form" onsubmit="handleChatSubmit(event)" class="max-w-4xl w-full mx-auto flex items-center space-x-3">
+                        <div class="relative flex-1">
+                            <input type="text" id="chat-input" placeholder="Ask your AI Career Coach a question..." required autocomplete="off"
+                                class="w-full bg-white/[0.03] border border-white/10 hover:border-white/20 focus:border-brand-500/50 rounded-xl py-3.5 pl-4 pr-12 text-sm text-white focus:outline-none focus:ring-1 focus:ring-brand-500/20 transition placeholder-dark-500"
+                            >
+                            <div class="absolute inset-y-0 right-0 flex items-center pr-3">
+                                <i class="fa-solid fa-microphone text-dark-500 hover:text-white transition cursor-pointer text-sm"></i>
+                            </div>
+                        </div>
+                        <button type="submit" id="chat-submit-btn" class="bg-brand-500 hover:bg-brand-600 hover:scale-105 active:scale-[0.98] text-white p-3.5 rounded-xl transition duration-200 flex items-center justify-center shrink-0 border border-white/10 shadow-lg shadow-brand-500/10">
+                            <i class="fa-solid fa-paper-plane text-sm"></i>
+                        </button>
+                    </form>
+                </div>
+            </div>
+            
+        </div>
+    </section>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    // Format markdown in tab 1
+    document.addEventListener('DOMContentLoaded', () => {
+        const rawMarkdown = document.getElementById('raw-markdown-content').textContent;
+        document.getElementById('formatted-analysis').innerHTML = marked.parse(rawMarkdown);
+
+        const ring = document.querySelector('.progress-ring circle.progress-bar');
+        if (ring) {
+            const target = Number(ring.dataset.target) || 276;
+            requestAnimationFrame(() => {
+                ring.style.strokeDashoffset = target;
+            });
+        }
+    });
+
+    // Tab switcher
+    function switchTab(tabId) {
+        const tabAnalysis = document.getElementById('tab-analysis');
+        const tabChat = document.getElementById('tab-chat');
+        const btnAnalysis = document.getElementById('tab-btn-analysis');
+        const btnChat = document.getElementById('tab-btn-chat');
+
+        if (tabId === 'analysis') {
+            tabAnalysis.classList.remove('hidden');
+            tabChat.classList.add('hidden');
+            
+            btnAnalysis.className = "py-4 px-4 font-outfit text-sm font-semibold border-b-2 border-brand-500 text-white transition-all focus:outline-none";
+            btnChat.className = "py-4 px-4 font-outfit text-sm font-semibold border-b-2 border-transparent text-dark-400 hover:text-white transition-all focus:outline-none flex items-center";
+        } else {
+            tabAnalysis.classList.add('hidden');
+            tabChat.classList.remove('hidden');
+            
+            btnAnalysis.className = "py-4 px-4 font-outfit text-sm font-semibold border-b-2 border-transparent text-dark-400 hover:text-white transition-all focus:outline-none";
+            btnChat.className = "py-4 px-4 font-outfit text-sm font-semibold border-b-2 border-brand-500 text-white transition-all focus:outline-none flex items-center";
+            
+            // Scroll to bottom of chat
+            scrollToChatBottom();
+        }
+    }
+
+    // Scroll chat window to bottom
+    function scrollToChatBottom() {
+        const chatMessages = document.getElementById('chat-messages');
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    // Print SWOT
+    function printAnalysis() {
+        const printWindow = window.open('', '_blank');
+        const content = document.getElementById('formatted-analysis').innerHTML;
+        const filename = "{{ filename }}";
+        
+        printWindow.document.write(`
+            <html>
+                <head>
+                    <title>Resume SWOT Report - ${filename}</title>
+                    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+                    <style>
+                        body {
+                            font-family: 'Plus Jakarta Sans', sans-serif;
+                            color: #1a202c;
+                            padding: 2.5rem;
+                            line-height: 1.6;
+                            max-width: 800px;
+                            margin: 0 auto;
+                        }
+                        h1, h2, h3 {
+                            color: #2b6cb0;
+                            margin-top: 1.5rem;
+                        }
+                        h1 {
+                            border-bottom: 2px solid #e2e8f0;
+                            padding-bottom: 0.5rem;
+                            font-size: 2rem;
+                        }
+                        h2 { font-size: 1.5rem; }
+                        h3 { font-size: 1.2rem; }
+                        ul, ol { padding-left: 1.5rem; }
+                        li { margin-bottom: 0.5rem; }
+                        blockquote {
+                            border-left: 4px solid #3182ce;
+                            background: #ebf8ff;
+                            padding: 0.75rem 1rem;
+                            margin: 1.25rem 0;
+                        }
+                        .header-meta {
+                            color: #718096;
+                            font-size: 0.85rem;
+                            margin-bottom: 2rem;
+                            border-bottom: 1px solid #e2e8f0;
+                            padding-bottom: 1rem;
+                        }
+                    </style>
+                </head>
+                <body>
+                    <h1>Resume Evaluation Report</h1>
+                    <div class="header-meta">
+                        <p><strong>Document:</strong> ${filename}</p>
+                        <p><strong>Date Generated:</strong> ${new Date().toLocaleDateString()}</p>
+                    </div>
+                    <div>${content}</div>
+                    <script>
+                        window.onload = function() {
+                            window.print();
+                        }
+                    <\/script>
+                </body>
+            </html>
+        `);
+        printWindow.document.close();
+    }
+
+    // Interactive Chat handling
+    function appendMessage(sender, text, isMarkdown = false) {
+        const chatMessages = document.getElementById('chat-messages');
+        const messageDiv = document.createElement('div');
+        messageDiv.className = "flex items-start space-x-4 animate__animated animate__fadeInUp animate__faster";
+        
+        const isUser = (sender === 'user');
+        
+        const iconDiv = document.createElement('div');
+        if (isUser) {
+            iconDiv.className = "h-9 w-9 rounded-xl bg-dark-800 border border-white/10 flex items-center justify-center text-dark-300 text-xs shrink-0";
+            iconDiv.innerHTML = '<i class="fa-solid fa-user"></i>';
+        } else {
+            iconDiv.className = "h-9 w-9 rounded-xl bg-gradient-to-tr from-brand-500 to-indigo-600 flex items-center justify-center text-white text-xs shrink-0 shadow-lg shadow-brand-500/10";
+            iconDiv.innerHTML = '<i class="fa-solid fa-brain"></i>';
+        }
+        
+        const bubbleDiv = document.createElement('div');
+        if (isUser) {
+            bubbleDiv.className = "bg-brand-600 border border-brand-500/20 rounded-2xl rounded-tr-none p-4 max-w-[80%] ml-auto text-white text-sm leading-relaxed";
+            bubbleDiv.textContent = text;
+        } else {
+            bubbleDiv.className = "bg-white/5 border border-white/5 rounded-2xl rounded-tl-none p-4 max-w-[80%] text-sm leading-relaxed markdown-content";
+            if (isMarkdown) {
+                bubbleDiv.innerHTML = marked.parse(text);
+            } else {
+                bubbleDiv.textContent = text;
+            }
+        }
+        
+        if (isUser) {
+            // Right-align user bubble
+            messageDiv.classList.add('justify-end');
+            // Remove space-x-4 and handle elements order
+            messageDiv.classList.remove('space-x-4');
+            bubbleDiv.classList.add('mr-3');
+            messageDiv.appendChild(bubbleDiv);
+            messageDiv.appendChild(iconDiv);
+        } else {
+            messageDiv.appendChild(iconDiv);
+            messageDiv.appendChild(bubbleDiv);
+        }
+        
+        chatMessages.appendChild(messageDiv);
+        scrollToChatBottom();
+    }
+
+    function appendLoadingBubble() {
+        const chatMessages = document.getElementById('chat-messages');
+        const loadingDiv = document.createElement('div');
+        loadingDiv.id = "chat-loading-bubble";
+        loadingDiv.className = "flex items-start space-x-4 animate__animated animate__fadeInUp animate__faster";
+        
+        loadingDiv.innerHTML = `
+            <div class="h-9 w-9 rounded-xl bg-gradient-to-tr from-brand-500 to-indigo-600 flex items-center justify-center text-white text-xs shrink-0 shadow-lg shadow-brand-500/10">
+                <i class="fa-solid fa-brain"></i>
+            </div>
+            <div class="bg-white/5 border border-white/5 rounded-2xl rounded-tl-none p-4 text-sm flex items-center space-x-2 text-dark-400">
+                <i class="fa-solid fa-spinner animate-spin text-brand-400"></i>
+                <span>Thinking...</span>
+            </div>
+        `;
+        
+        chatMessages.appendChild(loadingDiv);
+        scrollToChatBottom();
+    }
+
+    function removeLoadingBubble() {
+        const bubble = document.getElementById('chat-loading-bubble');
+        if (bubble) {
+            bubble.remove();
+        }
+    }
+
+    function askCoach(query) {
+        // Switch tab to chat
+        switchTab('chat');
+        
+        // Input text and submit
+        document.getElementById('chat-input').value = query;
+        document.getElementById('chat-form').dispatchEvent(new Event('submit'));
+    }
+
+    function handleChatSubmit(e) {
+        e.preventDefault();
+        const input = document.getElementById('chat-input');
+        const query = input.value.trim();
+        if (!query) return;
+
+        // Clear input
+        input.value = '';
+        
+        // Disable input & button during processing
+        const submitBtn = document.getElementById('chat-submit-btn');
+        input.disabled = true;
+        submitBtn.disabled = true;
+        submitBtn.classList.add('opacity-50');
+
+        // Append user message
+        appendMessage('user', query);
+        
+        // Append loading indicator
+        appendLoadingBubble();
+
+        // Send POST request to /ask
+        fetch('/ask', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded',
+                'Accept': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+            body: `query=${encodeURIComponent(query)}`
+        })
+        .then(response => response.json())
+        .then(data => {
+            removeLoadingBubble();
+            appendMessage('coach', data.result || 'No response was returned from the AI coach.', true);
+        })
+        .catch(err => {
+            removeLoadingBubble();
+            appendMessage('coach', "Error communicating with your AI coach. Please make sure the server is running and API keys are set.");
+            console.error(err);
+        })
+        .finally(() => {
+            input.disabled = false;
+            submitBtn.disabled = false;
+            submitBtn.classList.remove('opacity-50');
+            input.focus();
+        });
+    }
+</script>
+{% endblock %}

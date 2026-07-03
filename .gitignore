@@ -1,0 +1,54 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.env
+.env.*
+.python-version
+
+# Virtual environments
+venv/
+.env/
+.venv/
+ENV/
+env/
+
+# Flask uploads and generated data
+uploads/
+vector_index/
+*.db
+*.sqlite3
+
+# VS Code
+.vscode/
+.history/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# PyCharm
+.idea/
+
+# macOS
+.AppleDouble
+.LSOverride
+
+# Windows
+desktop.ini
+$RECYCLE.BIN/
+
+# Coverage
+.coverage
+htmlcov/
+
+# Byte-compiled / optimized / DLL files
+*.so
+*.dylib
+*.pyd
+
+# Jupyter
+.ipynb_checkpoints/

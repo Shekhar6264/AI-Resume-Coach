@@ -1,0 +1,12 @@
+flask
+langchain
+langchain-community
+langchain-huggingface
+langchain-openai
+langchain-groq
+sentence-transformers
+faiss-cpu
+pdfplumber
+PyPDF2
+python-dotenv
+langchain-google-genai

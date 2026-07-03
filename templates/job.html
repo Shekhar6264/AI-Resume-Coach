@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="flex-1 flex items-center justify-center p-6 md:p-12 overflow-y-auto">
+    <div class="w-full max-w-4xl animate__animated animate__fadeInUp">
+        <div class="glass-panel rounded-2xl p-8 md:p-10 border border-white/10 shadow-2xl relative overflow-hidden">
+            <div class="absolute -right-20 -top-20 w-40 h-40 bg-brand-500/10 rounded-full blur-3xl pointer-events-none"></div>
+            <div class="absolute -left-20 -bottom-20 w-40 h-40 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none"></div>
+
+            <div class="flex items-center space-x-3 mb-4">
+                <div class="h-10 w-10 rounded-2xl bg-gradient-to-tr from-brand-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-brand-500/25">
+                    <span class="text-sm font-bold text-white font-outfit tracking-tight">SJ</span>
+                </div>
+                <div>
+                    <h2 class="text-xl font-bold font-outfit text-white">Job Match & Resume Generator</h2>
+                    <p class="text-[10px] text-dark-400 uppercase tracking-widest font-semibold">Paste a job description and get keywords + a tailored resume outline</p>
+                </div>
+            </div>
+
+            <form action="/job" method="POST" class="space-y-6">
+                <div>
+                    <label for="job_description" class="text-sm text-dark-200 font-semibold">Job Description</label>
+                    <textarea id="job_description" name="job_description" rows="8" required class="mt-3 w-full bg-white/[0.03] border border-white/10 hover:border-white/20 focus:border-brand-500/50 rounded-2xl p-4 text-sm text-white focus:outline-none focus:ring-1 focus:ring-brand-500/20 transition placeholder-dark-500" placeholder="Paste the job description here...">{{ job_description }}</textarea>
+                </div>
+
+                <button type="submit" class="w-full bg-gradient-to-r from-brand-500 to-indigo-600 text-white font-semibold py-3.5 px-4 rounded-xl shadow-lg shadow-brand-500/10 hover:shadow-brand-500/25 transition-all duration-300 flex items-center justify-center space-x-2 border border-white/10 hover:brightness-110 active:scale-[0.98]">
+                    <i class="fa-solid fa-magnifying-glass text-xs"></i>
+                    <span>Analyze Job Description</span>
+                </button>
+            </form>
+
+            {% if job_match_result %}
+            <div class="mt-8 bg-white/[0.02] border border-white/5 rounded-2xl p-5">
+                <div class="flex items-center space-x-2 mb-4">
+                    <div class="h-9 w-9 rounded-xl bg-brand-500/10 flex items-center justify-center text-brand-400 border border-brand-500/20">
+                        <i class="fa-solid fa-briefcase"></i>
+                    </div>
+                    <h3 class="text-lg font-bold font-outfit text-white">Job Match Output</h3>
+                </div>
+                <div class="markdown-content text-sm text-dark-200 leading-relaxed whitespace-pre-wrap">{{ job_match_result }}</div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+
+{% block extra_head %}
+<style>
+    .markdown-content h1, .markdown-content h2, .markdown-content h3 {
+        font-family: 'Outfit', sans-serif;
+        color: #ffffff;
+        font-weight: 700;
+        margin-top: 1.25rem;
+        margin-bottom: 0.5rem;
+    }
+    .markdown-content h1 { font-size: 1.35rem; }
+    .markdown-content h2 { font-size: 1.15rem; }
+    .markdown-content h3 { font-size: 1rem; }
+    .markdown-content p {
+        color: #b1b9c2;
+        line-height: 1.6;
+        margin-bottom: 0.75rem;
+        font-size: 0.92rem;
+    }
+    .markdown-content ul, .markdown-content ol {
+        margin-bottom: 1rem;
+        padding-left: 1.5rem;
+        color: #b1b9c2;
+    }
+    .markdown-content ul { list-style-type: disc; }
+    .markdown-content ol { list-style-type: decimal; }
+    .markdown-content li {
+        margin-bottom: 0.35rem;
+        line-height: 1.5;
+        font-size: 0.9rem;
+    }
+    .markdown-content strong { color: #ffffff; font-weight: 600; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="flex-1 flex items-center justify-center p-6 md:p-12 overflow-y-auto">
+    <div class="w-full max-w-2xl animate__animated animate__fadeInUp">
+        <div class="glass-panel rounded-2xl p-8 md:p-10 border border-white/10 shadow-2xl relative overflow-hidden">
+            <!-- Decorative glow -->
+            <div class="absolute -right-20 -top-20 w-40 h-40 bg-brand-500/10 rounded-full blur-3xl pointer-events-none"></div>
+            
+            <!-- Header -->
+            <div class="flex items-center space-x-3 mb-6 border-b border-white/5 pb-5">
+                <div class="h-10 w-10 rounded-2xl bg-gradient-to-tr from-brand-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-brand-500/25">
+                    <span class="text-sm font-bold text-white font-outfit tracking-tight">SJ</span>
+                </div>
+                <div>
+                    <h2 class="text-xl font-bold font-outfit text-white">Coach Response</h2>
+                    <p class="text-[10px] text-dark-400 uppercase tracking-widest font-semibold">SJ Analytics • AI Career Coaching Result</p>
+                </div>
+            </div>
+            
+            <!-- Query -->
+            <div class="bg-brand-500/5 border border-brand-500/15 rounded-xl p-4 mb-5">
+                <div class="flex items-center space-x-2 mb-1.5">
+                    <i class="fa-solid fa-user text-brand-400 text-xs"></i>
+                    <h4 class="text-xs font-bold text-brand-300 uppercase tracking-wider">Your Question</h4>
+                </div>
+                <p class="text-sm text-dark-200 leading-relaxed">{{ query }}</p>
+            </div>
+            
+            <!-- Answer -->
+            <div class="bg-white/[0.02] border border-white/5 rounded-xl p-5">
+                <div class="flex items-center space-x-2 mb-3">
+                    <i class="fa-solid fa-brain text-indigo-400 text-xs"></i>
+                    <h4 class="text-xs font-bold text-indigo-300 uppercase tracking-wider">AI Coach Answer</h4>
+                </div>
+                <div id="raw-result" class="hidden">{{ result }}</div>
+                <div id="formatted-result" class="markdown-content text-sm text-dark-200 leading-relaxed"></div>
+            </div>
+            
+            <!-- Action buttons -->
+            <div class="mt-8 flex flex-wrap gap-3">
+                <a href="/ask" class="bg-gradient-to-r from-brand-500 to-indigo-600 text-white font-semibold py-2.5 px-5 rounded-xl shadow-lg shadow-brand-500/10 hover:shadow-brand-500/25 transition-all duration-300 flex items-center space-x-2 border border-white/10 hover:brightness-110 active:scale-[0.98] text-sm">
+                    <i class="fa-solid fa-rotate-right text-xs"></i>
+                    <span>Ask Another</span>
+                </a>
+                <a href="/" class="bg-white/5 hover:bg-white/10 text-white border border-white/10 hover:border-white/20 transition-all font-semibold py-2.5 px-5 rounded-xl text-sm flex items-center space-x-2">
+                    <i class="fa-solid fa-home text-xs"></i>
+                    <span>Home</span>
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const raw = document.getElementById('raw-result').textContent;
+        document.getElementById('formatted-result').innerHTML = marked.parse(raw);
+    });
+</script>
+{% endblock %}

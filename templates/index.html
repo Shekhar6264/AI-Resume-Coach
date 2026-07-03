@@ -1,0 +1,236 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="flex-1 flex flex-col items-center justify-center p-6 md:p-12 overflow-y-auto max-w-6xl mx-auto w-full">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center w-full">
+        <!-- Left Hero Content -->
+        <div class="lg:col-span-6 flex flex-col justify-center space-y-8 animate__animated animate__fadeInLeft">
+            <div class="inline-flex items-center space-x-2 bg-brand-500/10 border border-brand-500/20 px-3 py-1 rounded-full w-fit">
+                <i class="fa-solid fa-sparkles text-brand-400 text-xs"></i>
+                <span class="text-xs font-semibold text-brand-300 font-outfit uppercase tracking-wider">Unlock Your Career Potential</span>
+            </div>
+            
+            <h2 class="text-4xl md:text-5xl font-extrabold font-outfit text-white leading-tight tracking-tight">
+                Evaluate Your Resume. <br>
+                <span class="bg-gradient-to-r from-brand-400 to-indigo-500 bg-clip-text text-transparent underline decoration-brand-500/30 underline-offset-8">Elevate Your Career.</span>
+            </h2>
+            
+            <p class="text-dark-300 text-base md:text-lg leading-relaxed max-w-xl">
+                Get an instant, comprehensive SWOT analysis and expert career coaching tailored to your professional profile. Upload your resume and start chatting with your AI coach.
+            </p>
+            
+            <!-- Features list -->
+            <div class="space-y-3.5">
+                <div class="flex items-center space-x-3 text-dark-200">
+                    <div class="h-6 w-6 rounded-full bg-brand-500/20 border border-brand-500/30 flex items-center justify-center text-[10px] text-brand-400">
+                        <i class="fa-solid fa-check"></i>
+                    </div>
+                    <span class="text-sm font-medium">Detailed SWOT Analysis (Strengths, Weaknesses, etc.)</span>
+                </div>
+                <div class="flex items-center space-x-3 text-dark-200">
+                    <div class="h-6 w-6 rounded-full bg-brand-500/20 border border-brand-500/30 flex items-center justify-center text-[10px] text-brand-400">
+                        <i class="fa-solid fa-check"></i>
+                    </div>
+                    <span class="text-sm font-medium">Interactive Career Coaching Chatbot</span>
+                </div>
+                <div class="flex items-center space-x-3 text-dark-200">
+                    <div class="h-6 w-6 rounded-full bg-brand-500/20 border border-brand-500/30 flex items-center justify-center text-[10px] text-brand-400">
+                        <i class="fa-solid fa-check"></i>
+                    </div>
+                    <span class="text-sm font-medium">Vector Indexing for Context-Aware Answers</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Uploader Box -->
+        <div class="lg:col-span-6 animate__animated animate__fadeInRight">
+            <div class="glass-panel rounded-2xl p-8 border border-white/10 shadow-2xl relative overflow-hidden">
+                <div class="absolute -right-16 -top-16 w-32 h-32 bg-brand-500/10 rounded-full blur-3xl"></div>
+                <div class="absolute -left-16 -bottom-16 w-32 h-32 bg-indigo-500/10 rounded-full blur-3xl"></div>
+                
+                <h3 class="text-xl font-bold font-outfit text-white mb-2">Upload Your Resume</h3>
+                <p class="text-xs text-dark-400 mb-6">Supported format: PDF only (max 10MB)</p>
+                
+                {% if error %}
+                <div class="mb-5 p-3.5 bg-rose-500/10 border border-rose-500/20 rounded-xl flex items-start space-x-3 animate__animated animate__headShake">
+                    <i class="fa-solid fa-circle-exclamation text-rose-400 mt-0.5"></i>
+                    <div>
+                        <h4 class="text-xs font-bold text-rose-300">Upload Error</h4>
+                        <p class="text-[11px] text-rose-400/90 mt-0.5">{{ error }}</p>
+                    </div>
+                </div>
+                {% endif %}
+                
+                <form id="upload-form" action="/upload" method="POST" enctype="multipart/form-data" class="space-y-6">
+                    <!-- Drag and Drop Area -->
+                    <div id="drop-zone" class="border-2 border-dashed border-white/10 hover:border-brand-500/50 bg-white/[0.02] hover:bg-white/[0.04] transition-all duration-300 rounded-xl p-8 flex flex-col items-center justify-center group cursor-pointer">
+                        <input type="file" name="file" id="file-input" accept=".pdf" required class="hidden">
+                        
+                        <div class="h-16 w-16 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-dark-400 group-hover:text-brand-400 group-hover:border-brand-500/30 transition-all duration-300 mb-4 shadow-inner">
+                            <i class="fa-solid fa-cloud-arrow-up text-2xl group-hover:scale-110 transition-transform duration-300"></i>
+                        </div>
+                        
+                        <p class="text-sm font-semibold text-white group-hover:text-brand-300 transition-colors">
+                            Drag & drop your PDF file here
+                        </p>
+                        <p class="text-xs text-dark-400 mt-1">
+                            or <span class="text-brand-400 underline group-hover:text-brand-300">browse file</span>
+                        </p>
+                        
+                        <!-- Selected File Info -->
+                        <div id="file-info" class="hidden mt-4 p-3 bg-white/5 border border-white/10 rounded-lg flex items-center space-x-3 max-w-full">
+                            <i class="fa-solid fa-file-pdf text-red-400 text-lg"></i>
+                            <div class="min-w-0">
+                                <p id="filename-display" class="text-xs font-semibold text-white truncate max-w-[200px]">resume.pdf</p>
+                                <p id="filesize-display" class="text-[10px] text-dark-400 mt-0.5">2.4 MB</p>
+                            </div>
+                            <button type="button" id="remove-file" class="text-dark-400 hover:text-white transition-colors pl-2">
+                                <i class="fa-solid fa-xmark text-sm"></i>
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <!-- Loading / Progress bar (hidden by default) -->
+                    <div id="loading-state" class="hidden space-y-3">
+                        <div class="flex items-center justify-between text-xs">
+                            <span class="text-dark-300 flex items-center space-x-2">
+                                <i class="fa-solid fa-spinner animate-spin text-brand-400"></i>
+                                <span id="loading-text">Extracting and indexing resume...</span>
+                            </span>
+                            <span id="loading-percent" class="font-mono font-semibold text-brand-400">0%</span>
+                        </div>
+                        <div class="h-1.5 w-full bg-white/5 rounded-full overflow-hidden border border-white/5">
+                            <div id="progress-bar" class="h-full bg-gradient-to-r from-brand-500 to-indigo-600 rounded-full transition-all duration-300" style="width: 0%"></div>
+                        </div>
+                    </div>
+                    
+                    <!-- Submit button -->
+                    <button type="submit" id="submit-btn" class="w-full bg-gradient-to-r from-brand-500 to-indigo-600 text-white font-semibold py-3.5 px-4 rounded-xl shadow-lg shadow-brand-500/10 hover:shadow-brand-500/25 transition-all duration-300 flex items-center justify-center space-x-2 border border-white/10 hover:brightness-110 active:scale-[0.98]">
+                        <span>Submit & Analyze</span>
+                        <i class="fa-solid fa-arrow-right text-xs"></i>
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    const dropZone = document.getElementById('drop-zone');
+    const fileInput = document.getElementById('file-input');
+    const fileInfo = document.getElementById('file-info');
+    const filenameDisplay = document.getElementById('filename-display');
+    const filesizeDisplay = document.getElementById('filesize-display');
+    const removeFileBtn = document.getElementById('remove-file');
+    const uploadForm = document.getElementById('upload-form');
+    const loadingState = document.getElementById('loading-state');
+    const loadingText = document.getElementById('loading-text');
+    const progressBar = document.getElementById('progress-bar');
+    const loadingPercent = document.getElementById('loading-percent');
+    const submitBtn = document.getElementById('submit-btn');
+
+    // Click to upload
+    dropZone.addEventListener('click', () => {
+        if (fileInput.files.length === 0) {
+            fileInput.click();
+        }
+    });
+
+    // Drag and Drop styles
+    ['dragenter', 'dragover'].forEach(eventName => {
+        dropZone.addEventListener(eventName, (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            dropZone.classList.add('border-brand-500/80', 'bg-white/[0.06]');
+        }, false);
+    });
+
+    ['dragleave', 'drop'].forEach(eventName => {
+        dropZone.addEventListener(eventName, (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            dropZone.classList.remove('border-brand-500/80', 'bg-white/[0.06]');
+        }, false);
+    });
+
+    // Handle dropped files
+    dropZone.addEventListener('drop', (e) => {
+        const dt = e.dataTransfer;
+        const files = dt.files;
+        if (files.length > 0 && files[0].type === "application/pdf") {
+            fileInput.files = files;
+            updateFileInfo(files[0]);
+        } else {
+            alert("Only PDF files are allowed!");
+        }
+    });
+
+    // Handle chosen file
+    fileInput.addEventListener('change', () => {
+        if (fileInput.files.length > 0) {
+            updateFileInfo(fileInput.files[0]);
+        }
+    });
+
+    function updateFileInfo(file) {
+        filenameDisplay.textContent = file.name;
+        // Format size
+        const sizeInMb = (file.size / (1024 * 1024)).toFixed(2);
+        filesizeDisplay.textContent = `${sizeInMb} MB`;
+        
+        fileInfo.classList.remove('hidden');
+        dropZone.classList.add('border-brand-500/30', 'bg-brand-500/[0.01]');
+    }
+
+    // Remove file
+    removeFileBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        fileInput.value = '';
+        fileInfo.classList.add('hidden');
+        dropZone.classList.remove('border-brand-500/30', 'bg-brand-500/[0.01]');
+    });
+
+    // Form submit loading simulator (looks high end!)
+    uploadForm.addEventListener('submit', (e) => {
+        if (fileInput.files.length === 0) {
+            e.preventDefault();
+            return;
+        }
+
+        submitBtn.disabled = true;
+        submitBtn.classList.add('opacity-50', 'cursor-not-allowed');
+        loadingState.classList.remove('hidden');
+        
+        // Progress simulation
+        let progress = 0;
+        const textStates = [
+            "Uploading PDF...",
+            "Extracting text from document...",
+            "Splitting document into chunks...",
+            "Generating embeddings & vector indexing...",
+            "Analyzing resume via SWOT framework...",
+            "Formatting career coaching response..."
+        ];
+
+        const interval = setInterval(() => {
+            if (progress < 90) {
+                progress += Math.floor(Math.random() * 8) + 2;
+                if (progress > 90) progress = 90;
+                progressBar.style.width = `${progress}%`;
+                loadingPercent.textContent = `${progress}%`;
+
+                // Update text based on progress
+                const textIndex = Math.min(
+                    Math.floor((progress / 100) * textStates.length),
+                    textStates.length - 1
+                );
+                loadingText.textContent = textStates[textIndex];
+            }
+        }, 300);
+
+        // Let the form submit naturally
+    });
+</script>
+{% endblock %}
