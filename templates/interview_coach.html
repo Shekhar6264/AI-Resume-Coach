@@ -1,428 +1,473 @@
 {% extends "base.html" %}
 
 {% block content %}
-<div class="flex-1 flex items-center justify-center p-6 md:p-12 overflow-y-auto">
-    <div class="w-full max-w-6xl animate__animated animate__fadeInUp">
-        <div class="glass-panel rounded-3xl p-8 md:p-12 border border-white/10 shadow-2xl relative overflow-hidden">
-            <div class="absolute -right-16 -top-16 w-44 h-44 bg-brand-500/10 rounded-full blur-3xl pointer-events-none"></div>
-            <div class="absolute -left-16 -bottom-16 w-44 h-44 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none"></div>
-            <div class="flex flex-col lg:flex-row gap-8 items-start justify-between mb-8">
-                <div>
-                    <h1 class="text-4xl font-extrabold font-outfit text-white">AI Interview Coach</h1>
-                    <p class="mt-3 text-dark-300 max-w-2xl">Select the interview type, start a practice session, then answer questions by typing or recording your voice.</p>
-                </div>
-                {% if interview_mode %}
-                <div class="rounded-3xl bg-white/5 border border-white/10 px-5 py-4 text-sm text-dark-100">
-                    <p class="font-semibold text-white">Active mode</p>
-                    <p>{{ interview_mode }} interview</p>
-                </div>
-                {% endif %}
+<div class="flex-1 overflow-y-auto bg-[#080a0f]">
+    <div class="mx-auto w-full max-w-7xl px-4 py-6 md:px-8 md:py-8">
+        <section class="mb-6 grid gap-4 lg:grid-cols-[1fr_auto] lg:items-end">
+            <div>
+                <p class="text-xs font-semibold uppercase tracking-[0.24em] text-brand-300">AI Interview Coach</p>
+                <h1 class="mt-2 font-outfit text-3xl font-bold text-white md:text-4xl">Mock interview workspace</h1>
+                <p class="mt-3 max-w-3xl text-sm leading-6 text-dark-300">Practice a resume-aware interview with adaptive follow-ups and structured feedback.</p>
             </div>
+            <button id="resetBtn" type="button" class="hidden h-11 rounded-lg border border-white/10 bg-white/5 px-4 text-sm font-semibold text-dark-100 hover:bg-white/10">
+                <i class="fa-solid fa-rotate-right mr-2"></i>New Session
+            </button>
+        </section>
 
-            <form action="/interview-coach" method="POST" enctype="multipart/form-data" class="grid gap-4 lg:grid-cols-[1fr_auto] items-end">
-                <input type="hidden" name="action" value="start" />
-                <div>
-                    <label for="resume_file" class="text-sm text-dark-200 font-semibold">Upload Resume (PDF)</label>
-                    <input id="resume_file" name="resume_file" type="file" accept=".pdf" class="mt-3 w-full text-sm text-white bg-white/[0.03] border border-white/10 rounded-2xl p-4 file:bg-dark-900 file:text-white file:border-0 file:rounded-xl file:px-4" />
+        <section id="setupPanel" class="rounded-lg border border-white/10 bg-[#10141d] p-5 shadow-2xl shadow-black/30 md:p-6">
+            <form id="setupForm" class="space-y-5">
+                <div class="grid gap-4 lg:grid-cols-[1.4fr_1fr_1fr]">
+                    <label class="block">
+                        <span class="text-sm font-semibold text-dark-100">Resume Upload</span>
+                        <input id="resume_file" name="resume_file" type="file" accept=".pdf" class="mt-2 block w-full rounded-lg border border-white/10 bg-[#0b0f17] p-3 text-sm text-dark-100 file:mr-4 file:rounded-md file:border-0 file:bg-brand-500 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-white" />
+                    </label>
+                    <label class="block">
+                        <span class="text-sm font-semibold text-dark-100">Interview Type</span>
+                        <select id="mode" name="mode" class="mt-2 h-12 w-full rounded-lg border border-white/10 bg-[#0b0f17] px-3 text-sm text-white">
+                            <option value="Mixed">Mixed</option>
+                            <option value="Technical">Technical</option>
+                            <option value="Project">Project</option>
+                            <option value="Resume">Resume</option>
+                            <option value="System Design">System Design</option>
+                            <option value="HR">HR</option>
+                        </select>
+                    </label>
+                    <label class="block">
+                        <span class="text-sm font-semibold text-dark-100">Difficulty</span>
+                        <select id="difficulty" name="difficulty" class="mt-2 h-12 w-full rounded-lg border border-white/10 bg-[#0b0f17] px-3 text-sm text-white">
+                            <option value="Medium">Medium</option>
+                            <option value="Easy">Easy</option>
+                            <option value="Hard">Hard</option>
+                            <option value="Mixed">Mixed</option>
+                        </select>
+                    </label>
                 </div>
-                <div>
-                    <label for="mode" class="text-sm text-dark-200 font-semibold">Interview Type</label>
-                    <select id="mode" name="mode" required class="mt-3 w-full bg-[#111827] text-white border border-[#374151] rounded-2xl p-4 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-[#374151] hover:bg-[#1f2937]">
-                        <option value="HR" class="bg-[#111827] text-white" {% if interview_mode == 'HR' %}selected{% endif %}>HR Interview</option>
-                        <option value="Technical" class="bg-[#111827] text-white" {% if interview_mode == 'Technical' %}selected{% endif %}>Technical Interview</option>
-                        <option value="Project" class="bg-[#111827] text-white" {% if interview_mode == 'Project' %}selected{% endif %}>Project Interview</option>
-                        <option value="Resume" class="bg-[#111827] text-white" {% if interview_mode == 'Resume' %}selected{% endif %}>Resume Interview</option>
-                        <option value="System Design" class="bg-[#111827] text-white" {% if interview_mode == 'System Design' %}selected{% endif %}>System Design Interview</option>
-                        <option value="Mixed" class="bg-[#111827] text-white" {% if interview_mode == 'Mixed' %}selected{% endif %}>Mixed Interview</option>
-                    </select>
+
+                <div class="grid gap-4 lg:grid-cols-3">
+                    <label class="block">
+                        <span class="text-sm font-semibold text-dark-100">Target Company</span>
+                        <select id="company" name="company" class="mt-2 h-12 w-full rounded-lg border border-white/10 bg-[#0b0f17] px-3 text-sm text-white">
+                            <option value="Generic">Generic</option>
+                            <option value="Google">Google</option>
+                            <option value="Amazon">Amazon</option>
+                            <option value="Microsoft">Microsoft</option>
+                            <option value="Meta">Meta</option>
+                            <option value="EA">EA</option>
+                            <option value="Uber">Uber</option>
+                            <option value="Flipkart">Flipkart</option>
+                            <option value="Oracle">Oracle</option>
+                            <option value="Salesforce">Salesforce</option>
+                        </select>
+                    </label>
+                    <label class="block">
+                        <span class="text-sm font-semibold text-dark-100">Interviewer Style</span>
+                        <select id="personality" name="personality" class="mt-2 h-12 w-full rounded-lg border border-white/10 bg-[#0b0f17] px-3 text-sm text-white">
+                            <option value="Standard">Standard</option>
+                            <option value="Friendly">Friendly</option>
+                            <option value="Strict">Strict</option>
+                            <option value="FAANG">FAANG</option>
+                            <option value="Startup">Startup</option>
+                        </select>
+                    </label>
+                    <label class="block">
+                        <span class="text-sm font-semibold text-dark-100">Question Count</span>
+                        <input id="question_count" name="question_count" type="number" min="5" max="20" value="10" class="mt-2 h-12 w-full rounded-lg border border-white/10 bg-[#0b0f17] px-3 text-sm text-white" />
+                    </label>
                 </div>
-                <div class="lg:col-span-2">
-                    <button type="submit" class="h-14 w-full bg-gradient-to-r from-brand-500 to-indigo-600 text-white rounded-2xl px-6 font-semibold shadow-lg shadow-brand-500/20 hover:brightness-110 transition">Start Practice Session</button>
+
+                <div class="flex flex-col gap-3 border-t border-white/10 pt-5 sm:flex-row sm:items-center sm:justify-between">
+                    <p id="setupStatus" class="min-h-5 text-sm text-dark-300"></p>
+                    <button id="startBtn" type="submit" class="h-12 rounded-lg bg-brand-500 px-6 text-sm font-bold text-white hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-60">
+                        <i class="fa-solid fa-play mr-2"></i>Start Interview
+                    </button>
                 </div>
             </form>
-            <form action="/interview-coach" method="POST" class="mt-4 w-full max-w-2xl">
-                <input type="hidden" name="action" value="reset" />
-                <button type="submit" class="h-14 w-full bg-gradient-to-r from-red-500 to-rose-600 text-white rounded-2xl px-6 font-semibold shadow-lg shadow-red-500/20 hover:brightness-110 transition">Reset Interview</button>
-            </form>
+        </section>
 
-            {% if current_question and not interview_complete %}
-            <div class="mt-10 rounded-3xl bg-dark-950/90 border border-white/10 p-6">
-                <div class="mb-6">
-                    <div class="flex items-center justify-between gap-4 mb-3">
-                        <div>
-                            <p class="text-sm uppercase tracking-[0.24em] text-brand-300">Interview Progress</p>
-                            <h2 id="progressLabel" class="text-2xl font-semibold text-white">Question {{ current_index + 1 }} of {{ total_questions }}</h2>
-                        </div>
-                        <span class="text-sm text-dark-300">{{ interview_mode }} session</span>
+        <section id="interviewPanel" class="hidden space-y-5">
+            <div class="rounded-lg border border-white/10 bg-[#10141d] p-4">
+                <div class="grid gap-4 lg:grid-cols-[1fr_auto] lg:items-center">
+                    <div class="flex flex-wrap gap-2">
+                        <span id="typePill" class="rounded-md bg-brand-500/15 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-brand-200">Mixed</span>
+                        <span id="difficultyPill" class="rounded-md bg-amber-500/15 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-amber-200">Medium</span>
+                        <span id="companyPill" class="rounded-md bg-emerald-500/15 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-emerald-200">Generic</span>
                     </div>
-                    <div class="h-3 w-full rounded-full bg-white/10 overflow-hidden">
-                        <div id="progressBar" class="h-full rounded-full bg-gradient-to-r from-brand-500 to-indigo-500" style="width: {{ progress_percent }}%"></div>
+                    <div class="text-left lg:text-right">
+                        <p id="questionCounter" class="text-sm font-semibold text-white">Question 1 of 10</p>
+                        <p id="progressText" class="text-xs text-dark-300">10% complete</p>
                     </div>
                 </div>
-
-                <div class="rounded-3xl bg-black/30 border border-white/10 p-8 mb-6" id="questionCard">
-                    <p id="currentQuestionText" class="text-xl md:text-2xl text-white leading-relaxed">{{ current_question }}</p>
-                </div>
-
-                {% if current_feedback and awaiting_next %}
-                <div id="feedbackCard" class="space-y-4 mb-6">
-                    <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-                        <div class="rounded-3xl bg-white/5 border border-white/10 p-5">
-                            <p class="text-xs uppercase tracking-[0.24em] text-dark-300 mb-2">Technical Accuracy</p>
-                            <p class="text-3xl font-semibold text-white">{{ current_feedback.technical_accuracy or 0 }}%</p>
-                        </div>
-                        <div class="rounded-3xl bg-white/5 border border-white/10 p-5">
-                            <p class="text-xs uppercase tracking-[0.24em] text-dark-300 mb-2">Communication</p>
-                            <p class="text-3xl font-semibold text-white">{{ current_feedback.communication or 0 }}%</p>
-                        </div>
-                        <div class="rounded-3xl bg-white/5 border border-white/10 p-5">
-                            <p class="text-xs uppercase tracking-[0.24em] text-dark-300 mb-2">Confidence</p>
-                            <p class="text-3xl font-semibold text-white">{{ current_feedback.confidence or 0 }}%</p>
-                        </div>
-                        <div class="rounded-3xl bg-white/5 border border-white/10 p-5">
-                            <p class="text-xs uppercase tracking-[0.24em] text-dark-300 mb-2">Clarity</p>
-                            <p class="text-3xl font-semibold text-white">{{ current_feedback.clarity or 0 }}%</p>
-                        </div>
-                    </div>
-                    <div class="grid gap-4 xl:grid-cols-2">
-                        <div class="rounded-3xl bg-[#111827] border border-white/10 p-6">
-                            <h3 class="text-lg font-semibold text-white mb-3">Strengths</h3>
-                            {% if current_feedback.strengths %}
-                                <ul class="list-disc list-inside text-dark-200 space-y-2">
-                                    {% for item in current_feedback.strengths %}
-                                    <li>{{ item }}</li>
-                                    {% endfor %}
-                                </ul>
-                            {% else %}
-                                <p class="text-sm text-dark-200">No strengths detected.</p>
-                            {% endif %}
-                        </div>
-                        <div class="rounded-3xl bg-[#111827] border border-white/10 p-6">
-                            <h3 class="text-lg font-semibold text-white mb-3">Areas To Improve</h3>
-                            {% if current_feedback.weaknesses %}
-                                <ul class="list-disc list-inside text-dark-200 space-y-2">
-                                    {% for item in current_feedback.weaknesses %}
-                                    <li>{{ item }}</li>
-                                    {% endfor %}
-                                </ul>
-                            {% else %}
-                                <p class="text-sm text-dark-200">No improvement areas found.</p>
-                            {% endif %}
-                        </div>
-                    </div>
-                    <div class="rounded-3xl bg-[#111827] border border-white/10 p-6">
-                        <h3 class="text-lg font-semibold text-white mb-3">Suggested Better Answer</h3>
-                        <p class="text-sm text-dark-200 leading-relaxed">{{ current_feedback.better_answer or 'No suggested example answer was extracted.' }}</p>
-                    </div>
-                    <div class="rounded-3xl bg-[#111827] border border-white/10 p-6">
-                        <h3 class="text-lg font-semibold text-white mb-3">Improvement Suggestions</h3>
-                        {% if current_feedback.improvement_suggestions %}
-                            <ul class="list-disc list-inside text-dark-200 space-y-2">
-                                {% for item in current_feedback.improvement_suggestions %}
-                                <li>{{ item }}</li>
-                                {% endfor %}
-                            </ul>
-                        {% else %}
-                            <p class="text-sm text-dark-200">No improvement suggestions were extracted.</p>
-                        {% endif %}
-                    </div>
-                </div>
-                {% endif %}
-
-                <form action="/interview-coach" method="POST" class="space-y-4">
-                    <input type="hidden" name="action" value="answer" />
-                    <textarea id="answer_text" name="answer_text" rows="6" placeholder="Type your answer here..." class="w-full rounded-3xl bg-[#111827] border border-[#374151] text-white p-4 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-[#374151]"></textarea>
-                    <div class="grid gap-4 lg:grid-cols-[1fr_auto]">
-                        <div class="grid gap-4 lg:grid-cols-2">
-                            <button id="recordBtn" type="button" class="h-14 w-full bg-gradient-to-r from-emerald-500 to-teal-500 text-white rounded-2xl px-6 font-semibold shadow-lg shadow-emerald-500/20 hover:brightness-110 transition">Start Voice Answer</button>
-                            <button id="stopBtn" type="button" class="h-14 w-full bg-gradient-to-r from-orange-500 to-amber-500 text-white rounded-2xl px-6 font-semibold shadow-lg shadow-orange-500/20 hover:brightness-110 transition" disabled>Stop Recording</button>
-                        </div>
-                        <button type="submit" class="h-14 w-full bg-gradient-to-r from-brand-500 to-indigo-600 text-white rounded-2xl px-6 font-semibold shadow-lg shadow-brand-500/20 hover:brightness-110 transition">Submit Answer</button>
-                    </div>
-                    <p id="voiceStatus" class="text-sm text-dark-300"></p>
-                </form>
-
-                <button id="nextBtn" type="button" class="mt-6 h-16 w-full rounded-3xl bg-gradient-to-r from-slate-500 to-slate-700 text-white text-lg font-semibold shadow-lg shadow-slate-700/20 hover:brightness-110 transition {% if not awaiting_next %}opacity-50 cursor-not-allowed{% endif %}" {% if not awaiting_next %}disabled{% endif %}>Next Question</button>
-
-                <div class="mt-6 rounded-3xl bg-white/5 border border-white/10 p-4">
-                    <div class="flex items-center justify-between mb-3">
-                        <span class="text-sm font-semibold text-white">Transcription Result</span>
-                        <span class="text-xs text-dark-300">Use browser speech recognition to transcribe your answer.</span>
-                    </div>
-                    <p id="transcriptionOutput" class="text-sm text-dark-200 min-h-[80px]"></p>
+                <div class="mt-4 h-2 overflow-hidden rounded-full bg-white/10">
+                    <div id="progressBar" class="h-full w-0 rounded-full bg-brand-500 transition-all duration-500"></div>
                 </div>
             </div>
-            {% endif %}
 
-            {% if interview_complete and final_report_data %}
-            <div class="mt-10 rounded-3xl bg-dark-950/90 border border-white/10 p-6 space-y-6">
-                <div>
-                    <h2 class="text-2xl font-bold text-white mb-2">Final Interview Report</h2>
-                    <p class="text-sm text-dark-300">Performance dashboard for your completed interview.</p>
+            <div id="questionCard" class="rounded-lg border border-white/10 bg-[#121824] p-6 md:p-8">
+                <div class="mb-4 flex flex-wrap items-center gap-2">
+                    <span id="categoryBadge" class="rounded-md bg-white/10 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-dark-200">Technical</span>
+                    <span id="questionDifficultyBadge" class="rounded-md bg-white/10 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-dark-200">Medium</span>
+                    <span id="followUpBadge" class="hidden rounded-md bg-violet-500/20 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-violet-200">Follow-up</span>
                 </div>
-                <div class="grid gap-4 lg:grid-cols-2 xl:grid-cols-4">
-                    <div class="rounded-3xl bg-white/5 border border-white/10 p-6">
-                        <p class="text-sm uppercase tracking-[0.24em] text-dark-300 mb-2">Overall</p>
-                        <p class="text-4xl font-semibold text-white">{{ final_report_data.overall_score }}%</p>
+                <p id="questionText" class="font-outfit text-2xl font-semibold leading-snug text-white md:text-3xl"></p>
+            </div>
+
+            <form id="answerForm" class="rounded-lg border border-white/10 bg-[#10141d] p-5">
+                <label for="answer_text" class="text-sm font-semibold text-dark-100">Your Answer</label>
+                <textarea id="answer_text" name="answer_text" rows="8" class="mt-2 w-full resize-y rounded-lg border border-white/10 bg-[#0b0f17] p-4 text-sm leading-6 text-white outline-none focus:border-brand-400" placeholder="Answer as if you are speaking to the interviewer."></textarea>
+                <div class="mt-4 grid gap-3 md:grid-cols-[1fr_1fr_auto]">
+                    <button id="recordBtn" type="button" class="h-12 rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-4 text-sm font-semibold text-emerald-100 hover:bg-emerald-500/20">
+                        <i class="fa-solid fa-microphone mr-2"></i>Voice Answer
+                    </button>
+                    <button id="stopBtn" type="button" disabled class="h-12 rounded-lg border border-amber-400/30 bg-amber-500/10 px-4 text-sm font-semibold text-amber-100 disabled:cursor-not-allowed disabled:opacity-50">
+                        <i class="fa-solid fa-stop mr-2"></i>Stop
+                    </button>
+                    <button id="submitAnswerBtn" type="submit" class="h-12 rounded-lg bg-brand-500 px-6 text-sm font-bold text-white hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-60">
+                        Submit Answer
+                    </button>
+                </div>
+                <p id="voiceStatus" class="mt-3 min-h-5 text-sm text-dark-300"></p>
+            </form>
+
+            <section id="evaluationPanel" class="hidden space-y-4">
+                <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+                    <div class="rounded-lg border border-white/10 bg-[#10141d] p-4">
+                        <p class="text-xs font-semibold uppercase tracking-wide text-dark-300">Technical Score</p>
+                        <p class="mt-2 text-3xl font-bold text-white"><span id="scoreTechnical">0</span>%</p>
                     </div>
-                    <div class="rounded-3xl bg-white/5 border border-white/10 p-6">
-                        <p class="text-sm uppercase tracking-[0.24em] text-dark-300 mb-2">Technical</p>
-                        <p class="text-3xl font-semibold text-white">{{ final_report_data.technical_score }}%</p>
+                    <div class="rounded-lg border border-white/10 bg-[#10141d] p-4">
+                        <p class="text-xs font-semibold uppercase tracking-wide text-dark-300">Communication Score</p>
+                        <p class="mt-2 text-3xl font-bold text-white"><span id="scoreCommunication">0</span>%</p>
                     </div>
-                    <div class="rounded-3xl bg-white/5 border border-white/10 p-6">
-                        <p class="text-sm uppercase tracking-[0.24em] text-dark-300 mb-2">Communication</p>
-                        <p class="text-3xl font-semibold text-white">{{ final_report_data.communication_score }}%</p>
+                    <div class="rounded-lg border border-white/10 bg-[#10141d] p-4">
+                        <p class="text-xs font-semibold uppercase tracking-wide text-dark-300">Confidence Score</p>
+                        <p class="mt-2 text-3xl font-bold text-white"><span id="scoreConfidence">0</span>%</p>
                     </div>
-                    <div class="rounded-3xl bg-white/5 border border-white/10 p-6">
-                        <p class="text-sm uppercase tracking-[0.24em] text-dark-300 mb-2">Confidence</p>
-                        <p class="text-3xl font-semibold text-white">{{ final_report_data.confidence_score }}%</p>
+                    <div class="rounded-lg border border-white/10 bg-[#10141d] p-4">
+                        <p class="text-xs font-semibold uppercase tracking-wide text-dark-300">Clarity Score</p>
+                        <p class="mt-2 text-3xl font-bold text-white"><span id="scoreClarity">0</span>%</p>
                     </div>
                 </div>
+
                 <div class="grid gap-4 xl:grid-cols-2">
-                    <div class="rounded-3xl bg-[#111827] border border-white/10 p-6">
-                        <h3 class="text-lg font-semibold text-white mb-3">Strong Areas</h3>
-                        <ul class="list-disc list-inside text-dark-200 space-y-2">
-                            {% for item in final_report_data.strong_areas %}
-                            <li>{{ item }}</li>
-                            {% endfor %}
-                        </ul>
-                    </div>
-                    <div class="rounded-3xl bg-[#111827] border border-white/10 p-6">
-                        <h3 class="text-lg font-semibold text-white mb-3">Weak Areas</h3>
-                        <ul class="list-disc list-inside text-dark-200 space-y-2">
-                            {% for item in final_report_data.weak_areas %}
-                            <li>{{ item }}</li>
-                            {% endfor %}
-                        </ul>
-                    </div>
+                    <article class="rounded-lg border border-white/10 bg-[#10141d] p-5">
+                        <h2 class="font-outfit text-lg font-semibold text-white">Strengths</h2>
+                        <ul id="strengthList" class="mt-3 space-y-2 text-sm leading-6 text-dark-200"></ul>
+                    </article>
+                    <article class="rounded-lg border border-white/10 bg-[#10141d] p-5">
+                        <h2 class="font-outfit text-lg font-semibold text-white">Weaknesses</h2>
+                        <ul id="weaknessList" class="mt-3 space-y-2 text-sm leading-6 text-dark-200"></ul>
+                    </article>
                 </div>
-                <div class="rounded-3xl bg-[#111827] border border-white/10 p-6">
-                    <h3 class="text-lg font-semibold text-white mb-3">Improvement Plan</h3>
-                    <ul class="list-disc list-inside text-dark-200 space-y-2">
-                        {% for item in final_report_data.improvement_plan %}
-                        <li>{{ item }}</li>
-                        {% endfor %}
-                    </ul>
-                </div>
-                <div class="rounded-3xl bg-white/5 border border-white/10 p-6">
-                    <h3 class="text-lg font-semibold text-white mb-3">Hiring Recommendation</h3>
-                    <p class="text-sm text-dark-200 leading-relaxed">{{ final_report_data.hiring_recommendation }}</p>
-                </div>
-            </div>
-            {% endif %}
 
-            {% if interview_history and not interview_complete %}
-            <div class="mt-10 space-y-4">
-                <h2 class="text-2xl font-bold text-white">Your Answers</h2>
-                {% for item in interview_history %}
-                <div class="rounded-3xl bg-dark-950/90 border border-white/10 p-6">
-                    <p class="text-sm text-dark-300 mb-3"><strong>Q:</strong> {{ item.question }}</p>
-                    <p class="text-sm text-white mb-4"><strong>A:</strong> {{ item.answer }}</p>
-                    {% if item.evaluation_data %}
-                    <div class="rounded-3xl bg-white/5 border border-white/10 p-4 text-sm text-dark-200 space-y-4">
-                        <div class="grid gap-4 md:grid-cols-4">
-                            <div>
-                                <p class="text-xs uppercase tracking-[0.24em] text-dark-300 mb-2">Technical</p>
-                                <p class="text-xl font-semibold text-white">{{ item.evaluation_data.technical_accuracy or 0 }}%</p>
-                            </div>
-                            <div>
-                                <p class="text-xs uppercase tracking-[0.24em] text-dark-300 mb-2">Communication</p>
-                                <p class="text-xl font-semibold text-white">{{ item.evaluation_data.communication or 0 }}%</p>
-                            </div>
-                            <div>
-                                <p class="text-xs uppercase tracking-[0.24em] text-dark-300 mb-2">Confidence</p>
-                                <p class="text-xl font-semibold text-white">{{ item.evaluation_data.confidence or 0 }}%</p>
-                            </div>
-                            <div>
-                                <p class="text-xs uppercase tracking-[0.24em] text-dark-300 mb-2">Clarity</p>
-                                <p class="text-xl font-semibold text-white">{{ item.evaluation_data.clarity or 0 }}%</p>
-                            </div>
-                        </div>
-                        {% if item.evaluation_data.summary %}
-                        <div>
-                            <p class="font-semibold text-white mb-2">Evaluation Summary</p>
-                            <p>{{ item.evaluation_data.summary }}</p>
-                        </div>
-                        {% endif %}
-                        <div class="grid gap-4 lg:grid-cols-2">
-                            <div>
-                                <p class="font-semibold text-white mb-2">Strengths</p>
-                                {% if item.evaluation_data.strengths %}
-                                <ul class="list-disc list-inside text-dark-200 space-y-2">
-                                    {% for point in item.evaluation_data.strengths %}
-                                    <li>{{ point }}</li>
-                                    {% endfor %}
-                                </ul>
-                                {% else %}
-                                <p>No strengths detected.</p>
-                                {% endif %}
-                            </div>
-                            <div>
-                                <p class="font-semibold text-white mb-2">Weaknesses</p>
-                                {% if item.evaluation_data.weaknesses %}
-                                <ul class="list-disc list-inside text-dark-200 space-y-2">
-                                    {% for point in item.evaluation_data.weaknesses %}
-                                    <li>{{ point }}</li>
-                                    {% endfor %}
-                                </ul>
-                                {% else %}
-                                <p>No weak areas detected.</p>
-                                {% endif %}
-                            </div>
-                        </div>
-                        {% if item.evaluation_data.better_answer %}
-                        <div>
-                            <p class="font-semibold text-white mb-2">Suggested Better Answer</p>
-                            <p>{{ item.evaluation_data.better_answer }}</p>
-                        </div>
-                        {% endif %}
-                        {% if item.evaluation_data.improvement_suggestions %}
-                        <div>
-                            <p class="font-semibold text-white mb-2">Improvement Suggestions</p>
-                            <ul class="list-disc list-inside text-dark-200 space-y-2">
-                                {% for point in item.evaluation_data.improvement_suggestions %}
-                                <li>{{ point }}</li>
-                                {% endfor %}
-                            </ul>
-                        </div>
-                        {% endif %}
-                    </div>
-                    {% else %}
-                    <div class="rounded-3xl bg-white/5 border border-white/10 p-4 text-sm text-dark-200">
-                        <p>No structured evaluation available yet.</p>
-                    </div>
-                    {% endif %}
-                </div>
-                {% endfor %}
-            </div>
-            {% endif %}
+                <article class="rounded-lg border border-white/10 bg-[#10141d] p-5">
+                    <h2 class="font-outfit text-lg font-semibold text-white">Suggested Better Answer</h2>
+                    <div id="betterAnswer" class="markdown-content mt-3 text-sm leading-6 text-dark-200"></div>
+                </article>
 
-            {% if interview_report %}
-            <div class="mt-10 rounded-3xl bg-dark-950/90 border border-white/10 p-6">
-                <h2 class="text-2xl font-bold text-white mb-4">Feedback</h2>
-                <div class="text-sm text-dark-200 leading-relaxed">{{ interview_report }}</div>
+                <div class="flex justify-end">
+                    <button id="nextBtn" type="button" class="h-12 rounded-lg bg-white px-6 text-sm font-bold text-dark-950 hover:bg-dark-100">
+                        Next Question <i class="fa-solid fa-arrow-right ml-2"></i>
+                    </button>
+                </div>
+            </section>
+        </section>
+
+        <section id="finalReportPanel" class="hidden space-y-5">
+            <div class="rounded-lg border border-white/10 bg-[#10141d] p-6">
+                <div class="grid gap-4 lg:grid-cols-[1fr_auto] lg:items-center">
+                    <div>
+                        <p class="text-xs font-semibold uppercase tracking-[0.24em] text-brand-300">Final Report</p>
+                        <h2 class="mt-2 font-outfit text-3xl font-bold text-white">Interview performance dashboard</h2>
+                    </div>
+                    <div class="rounded-lg border border-brand-400/30 bg-brand-500/10 p-4 text-center">
+                        <p class="text-xs font-semibold uppercase tracking-wide text-brand-200">Hiring Probability</p>
+                        <p class="mt-1 text-4xl font-bold text-white"><span id="hiringProbability">0</span>%</p>
+                    </div>
+                </div>
             </div>
-            {% endif %}
-        </div>
+
+            <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
+                <div class="rounded-lg border border-white/10 bg-[#10141d] p-4"><p class="text-xs uppercase tracking-wide text-dark-300">Overall</p><p class="mt-2 text-3xl font-bold text-white"><span id="finalOverall">0</span>%</p></div>
+                <div class="rounded-lg border border-white/10 bg-[#10141d] p-4"><p class="text-xs uppercase tracking-wide text-dark-300">Technical</p><p class="mt-2 text-3xl font-bold text-white"><span id="finalTechnical">0</span>%</p></div>
+                <div class="rounded-lg border border-white/10 bg-[#10141d] p-4"><p class="text-xs uppercase tracking-wide text-dark-300">Communication</p><p class="mt-2 text-3xl font-bold text-white"><span id="finalCommunication">0</span>%</p></div>
+                <div class="rounded-lg border border-white/10 bg-[#10141d] p-4"><p class="text-xs uppercase tracking-wide text-dark-300">Confidence</p><p class="mt-2 text-3xl font-bold text-white"><span id="finalConfidence">0</span>%</p></div>
+                <div class="rounded-lg border border-white/10 bg-[#10141d] p-4"><p class="text-xs uppercase tracking-wide text-dark-300">Behavioral</p><p class="mt-2 text-3xl font-bold text-white"><span id="finalBehavioral">0</span>%</p></div>
+            </div>
+
+            <div class="grid gap-4 xl:grid-cols-2">
+                <article class="rounded-lg border border-white/10 bg-[#10141d] p-5"><h3 class="font-outfit text-lg font-semibold text-white">Strong Areas</h3><ul id="finalStrongAreas" class="mt-3 space-y-2 text-sm leading-6 text-dark-200"></ul></article>
+                <article class="rounded-lg border border-white/10 bg-[#10141d] p-5"><h3 class="font-outfit text-lg font-semibold text-white">Weak Areas</h3><ul id="finalWeakAreas" class="mt-3 space-y-2 text-sm leading-6 text-dark-200"></ul></article>
+            </div>
+
+            <article class="rounded-lg border border-white/10 bg-[#10141d] p-5">
+                <h3 class="font-outfit text-lg font-semibold text-white">Improvement Roadmap</h3>
+                <div id="roadmapGrid" class="mt-3 grid gap-3 md:grid-cols-3"></div>
+            </article>
+
+            <div class="grid gap-4 xl:grid-cols-2">
+                <article class="rounded-lg border border-white/10 bg-[#10141d] p-5"><h3 class="font-outfit text-lg font-semibold text-white">Suggested Study Plan</h3><div id="studyPlan" class="mt-3 space-y-3 text-sm text-dark-200"></div></article>
+                <article class="rounded-lg border border-white/10 bg-[#10141d] p-5"><h3 class="font-outfit text-lg font-semibold text-white">Hiring Recommendation</h3><div id="hiringRecommendation" class="markdown-content mt-3 text-sm leading-6 text-dark-200"></div></article>
+            </div>
+        </section>
+
+        <section id="historyPanel" class="mt-5 hidden rounded-lg border border-white/10 bg-[#10141d] p-5">
+            <h2 class="font-outfit text-xl font-semibold text-white">Interview Timeline</h2>
+            <div id="historyList" class="mt-4 space-y-3"></div>
+        </section>
     </div>
 </div>
+{% endblock %}
 
+{% block extra_scripts %}
 <script>
-const recordBtn = document.getElementById('recordBtn');
-const stopBtn = document.getElementById('stopBtn');
-const voiceStatus = document.getElementById('voiceStatus');
-const transcriptionOutput = document.getElementById('transcriptionOutput');
-const answerText = document.getElementById('answer_text');
-let recognition = null;
+const state = {
+    config: null,
+    currentQuestion: null,
+    totalQuestions: 0,
+    currentIndex: 0,
+    answered: false,
+    history: []
+};
 
+const $ = (id) => document.getElementById(id);
+
+function escapeHtml(value) {
+    return String(value || '').replace(/[&<>"']/g, (char) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'
+    }[char]));
+}
+
+function markdown(value) {
+    if (window.marked && value) return marked.parse(String(value));
+    return escapeHtml(value);
+}
+
+function setBusy(button, busy, label) {
+    button.disabled = busy;
+    if (label) button.innerHTML = label;
+}
+
+function showError(message) {
+    $('setupStatus').textContent = message || 'Something went wrong.';
+    $('setupStatus').className = 'min-h-5 text-sm text-red-300';
+}
+
+function setQuestion(question, index, total, progress) {
+    state.currentQuestion = question;
+    state.currentIndex = index || 0;
+    state.totalQuestions = total || state.totalQuestions;
+    state.answered = false;
+
+    $('questionText').textContent = question?.text || '';
+    $('categoryBadge').textContent = question?.category || 'question';
+    $('questionDifficultyBadge').textContent = question?.difficulty || 'medium';
+    $('followUpBadge').classList.toggle('hidden', !question?.is_follow_up);
+    $('questionCounter').textContent = question?.is_follow_up
+        ? `Follow-up for Question ${Math.min(state.currentIndex, state.totalQuestions)} of ${state.totalQuestions}`
+        : `Question ${Math.min(state.currentIndex + 1, state.totalQuestions)} of ${state.totalQuestions}`;
+
+    const pct = Math.max(0, Math.min(100, progress || 0));
+    $('progressBar').style.width = `${pct}%`;
+    $('progressText').textContent = `${pct}% complete`;
+    $('answer_text').value = '';
+    $('answer_text').disabled = false;
+    $('submitAnswerBtn').disabled = false;
+    $('evaluationPanel').classList.add('hidden');
+}
+
+function renderList(element, items, fallback) {
+    element.innerHTML = '';
+    const values = Array.isArray(items) && items.length ? items : [fallback];
+    values.forEach((item) => {
+        const li = document.createElement('li');
+        li.className = 'rounded-md bg-white/5 px-3 py-2';
+        li.textContent = item;
+        element.appendChild(li);
+    });
+}
+
+function renderEvaluation(evaluation) {
+    $('scoreTechnical').textContent = evaluation.technical_accuracy || 0;
+    $('scoreCommunication').textContent = evaluation.communication || 0;
+    $('scoreConfidence').textContent = evaluation.confidence || 0;
+    $('scoreClarity').textContent = evaluation.clarity || 0;
+    renderList($('strengthList'), evaluation.strengths, 'Answered the question.');
+    renderList($('weaknessList'), evaluation.weaknesses, 'Add more structure, specificity, and measurable impact.');
+    $('betterAnswer').innerHTML = markdown(evaluation.better_answer || 'No suggested answer was generated.');
+    $('evaluationPanel').classList.remove('hidden');
+    $('answer_text').disabled = true;
+    $('submitAnswerBtn').disabled = true;
+}
+
+function renderHistoryEntry(question, answer, evaluation) {
+    state.history.push({ question, answer, evaluation });
+    $('historyPanel').classList.remove('hidden');
+    const card = document.createElement('article');
+    card.className = 'rounded-lg border border-white/10 bg-[#0b0f17] p-4';
+    card.innerHTML = `
+        <div class="flex flex-wrap items-center gap-2 text-xs text-dark-300">
+            <span class="rounded-md bg-white/10 px-2 py-1">${escapeHtml(question.category || 'question')}</span>
+            ${question.is_follow_up ? '<span class="rounded-md bg-violet-500/20 px-2 py-1 text-violet-200">follow-up</span>' : ''}
+            <span>${escapeHtml(question.difficulty || 'medium')}</span>
+        </div>
+        <p class="mt-3 text-sm font-semibold text-white">${escapeHtml(question.text)}</p>
+        <p class="mt-2 text-sm leading-6 text-dark-200">${escapeHtml(answer)}</p>
+        <p class="mt-3 text-xs text-dark-300">Scores: Technical ${evaluation.technical_accuracy || 0}%, Communication ${evaluation.communication || 0}%, Confidence ${evaluation.confidence || 0}%, Clarity ${evaluation.clarity || 0}%</p>
+    `;
+    $('historyList').prepend(card);
+}
+
+function renderFinalReport(report) {
+    $('interviewPanel').classList.add('hidden');
+    $('finalReportPanel').classList.remove('hidden');
+    $('hiringProbability').textContent = report.hiring_probability || 0;
+    $('finalOverall').textContent = report.overall_score || 0;
+    $('finalTechnical').textContent = report.technical_score || 0;
+    $('finalCommunication').textContent = report.communication_score || 0;
+    $('finalConfidence').textContent = report.confidence_score || 0;
+    $('finalBehavioral').textContent = report.behavioral_score || 0;
+    renderList($('finalStrongAreas'), report.strong_areas, 'Completed the interview.');
+    renderList($('finalWeakAreas'), report.weak_areas, 'Keep practicing structured responses.');
+    $('hiringRecommendation').innerHTML = markdown(report.hiring_recommendation || 'No recommendation generated.');
+
+    const roadmap = report.improvement_roadmap || {};
+    $('roadmapGrid').innerHTML = ['30_days', '60_days', '90_days'].map((key) => {
+        const title = key.replace('_', ' ');
+        const items = Array.isArray(roadmap[key]) && roadmap[key].length ? roadmap[key] : ['Practice mock interviews'];
+        return `<div class="rounded-lg bg-white/5 p-4"><p class="font-semibold capitalize text-white">${title}</p><ul class="mt-2 space-y-2 text-sm text-dark-200">${items.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul></div>`;
+    }).join('');
+
+    const plan = Array.isArray(report.suggested_study_plan) ? report.suggested_study_plan : [];
+    $('studyPlan').innerHTML = plan.length ? plan.map((item) => `
+        <div class="rounded-lg bg-white/5 p-4">
+            <p class="font-semibold text-white">${escapeHtml(item.topic || 'Study topic')}</p>
+            <p class="mt-1 text-xs text-brand-200">Priority: ${escapeHtml(item.priority || 'Medium')}</p>
+            <ul class="mt-2 space-y-1">${(item.resources || []).map((res) => `<li>${escapeHtml(res)}</li>`).join('')}</ul>
+        </div>
+    `).join('') : '<p>No specific study plan generated.</p>';
+}
+
+$('setupForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const startBtn = $('startBtn');
+    setBusy(startBtn, true, '<i class="fa-solid fa-spinner fa-spin mr-2"></i>Starting...');
+    $('setupStatus').className = 'min-h-5 text-sm text-dark-300';
+    $('setupStatus').textContent = 'Generating a fresh question pool...';
+
+    try {
+        const formData = new FormData(event.currentTarget);
+        const response = await fetch('/api/interview-coach/start', { method: 'POST', body: formData });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Unable to start interview.');
+
+        state.config = data.config;
+        $('setupPanel').classList.add('hidden');
+        $('interviewPanel').classList.remove('hidden');
+        $('resetBtn').classList.remove('hidden');
+        $('typePill').textContent = data.config.mode;
+        $('difficultyPill').textContent = data.config.difficulty;
+        $('companyPill').textContent = data.config.company;
+        setQuestion(data.current_question, data.current_index, data.total_questions, data.progress_percent);
+    } catch (error) {
+        showError(error.message);
+    } finally {
+        setBusy(startBtn, false, '<i class="fa-solid fa-play mr-2"></i>Start Interview');
+    }
+});
+
+$('answerForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const answer = $('answer_text').value.trim();
+    if (!answer) return;
+
+    const submitBtn = $('submitAnswerBtn');
+    setBusy(submitBtn, true, 'Evaluating...');
+    try {
+        const response = await fetch('/api/interview-coach/answer', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ answer_text: answer })
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Unable to evaluate answer.');
+        renderEvaluation(data.evaluation);
+        renderHistoryEntry(data.current_question, answer, data.evaluation);
+        if (data.interview_complete && data.final_report) {
+            $('nextBtn').textContent = 'View Final Report';
+            $('nextBtn').dataset.complete = 'true';
+            $('nextBtn').dataset.report = JSON.stringify(data.final_report);
+        } else {
+            $('nextBtn').innerHTML = data.has_follow_ups ? 'Answer Follow-up <i class="fa-solid fa-arrow-right ml-2"></i>' : 'Next Question <i class="fa-solid fa-arrow-right ml-2"></i>';
+            $('nextBtn').dataset.complete = 'false';
+        }
+    } catch (error) {
+        alert(error.message);
+        submitBtn.disabled = false;
+    }
+});
+
+$('nextBtn').addEventListener('click', async () => {
+    if ($('nextBtn').dataset.complete === 'true') {
+        renderFinalReport(JSON.parse($('nextBtn').dataset.report || '{}'));
+        return;
+    }
+    try {
+        const response = await fetch('/api/interview-coach/next', { method: 'POST' });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Unable to move to next question.');
+        if (data.interview_complete) {
+            renderFinalReport(data.final_report || {});
+            return;
+        }
+        setQuestion(data.current_question, data.current_index, data.total_questions, data.progress_percent);
+    } catch (error) {
+        alert(error.message);
+    }
+});
+
+$('resetBtn').addEventListener('click', async () => {
+    await fetch('/api/interview-coach/reset', { method: 'POST' });
+    window.location.href = '/interview-coach';
+});
+
+let recognition = null;
 function initSpeechRecognition() {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) {
-        transcriptionOutput.textContent = 'Speech recognition is not supported in this browser.';
-        recordBtn.disabled = true;
-        stopBtn.disabled = true;
+        $('voiceStatus').textContent = 'Speech recognition is not supported in this browser.';
         return null;
     }
-
-    recognition = new SpeechRecognition();
-    recognition.lang = 'en-US';
-    recognition.interimResults = true;
-    recognition.maxAlternatives = 1;
-    recognition.continuous = false;
-
-    recognition.onstart = () => {
-        voiceStatus.textContent = 'Listening... speak clearly into your microphone.';
-        recordBtn.disabled = true;
-        stopBtn.disabled = false;
+    const instance = new SpeechRecognition();
+    instance.lang = 'en-US';
+    instance.interimResults = true;
+    instance.continuous = false;
+    instance.onstart = () => {
+        $('voiceStatus').textContent = 'Listening...';
+        $('recordBtn').disabled = true;
+        $('stopBtn').disabled = false;
     };
-
-    recognition.onresult = (event) => {
-        const transcript = Array.from(event.results)
-            .map(result => result[0].transcript)
-            .join('');
-        transcriptionOutput.textContent = transcript;
-        answerText.value = transcript;
+    instance.onresult = (event) => {
+        const transcript = Array.from(event.results).map((result) => result[0].transcript).join('');
+        $('answer_text').value = transcript;
     };
-
-    recognition.onend = () => {
-        voiceStatus.textContent = 'Speech recognition ended. Review the text and submit your answer.';
-        recordBtn.disabled = false;
-        stopBtn.disabled = true;
+    instance.onend = () => {
+        $('voiceStatus').textContent = '';
+        $('recordBtn').disabled = false;
+        $('stopBtn').disabled = true;
     };
-
-    recognition.onnomatch = () => {
-        voiceStatus.textContent = 'No speech recognized. Please try again.';
+    instance.onerror = (event) => {
+        $('voiceStatus').textContent = `Speech recognition error: ${event.error}`;
     };
-
-    recognition.onerror = (event) => {
-        voiceStatus.textContent = 'Speech recognition error: ' + event.error + '. Please try again.';
-        recordBtn.disabled = false;
-        stopBtn.disabled = true;
-    };
-
-    return recognition;
+    return instance;
 }
 
-recordBtn?.addEventListener('click', () => {
-    if (!recognition) {
-        recognition = initSpeechRecognition();
-    }
-    if (!recognition) {
-        return;
-    }
-    recognition.start();
+$('recordBtn').addEventListener('click', () => {
+    recognition = recognition || initSpeechRecognition();
+    if (recognition) recognition.start();
 });
 
-stopBtn?.addEventListener('click', () => {
-    if (recognition) {
-        recognition.stop();
-    }
+$('stopBtn').addEventListener('click', () => {
+    if (recognition) recognition.stop();
 });
-
-const nextBtn = document.getElementById('nextBtn');
-const progressBar = document.getElementById('progressBar');
-const progressText = document.getElementById('progressLabel');
-const questionText = document.getElementById('currentQuestionText');
-
-async function loadNextQuestion() {
-    if (!nextBtn || nextBtn.disabled) return;
-    nextBtn.disabled = true;
-    nextBtn.classList.add('opacity-50', 'cursor-not-allowed');
-
-    const response = await fetch('/api/interview-coach', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-        body: new URLSearchParams({action: 'next'})
-    });
-
-    if (!response.ok) {
-        nextBtn.disabled = false;
-        nextBtn.classList.remove('opacity-50', 'cursor-not-allowed');
-        return;
-    }
-
-    const state = await response.json();
-    if (state.current_question) {
-        if (questionText) questionText.textContent = state.current_question;
-        const progress = state.progress_percent || 0;
-        if (progressBar) progressBar.style.width = `${progress}%`;
-        if (progressText) progressText.textContent = `Question ${state.current_index + 1} of ${state.total_questions}`;
-        const answerInput = document.getElementById('answer_text');
-        if (answerInput) answerInput.value = '';
-        if (state.awaiting_next) {
-            nextBtn.disabled = false;
-            nextBtn.classList.remove('opacity-50', 'cursor-not-allowed');
-        } else {
-            nextBtn.disabled = true;
-            nextBtn.classList.add('opacity-50', 'cursor-not-allowed');
-        }
-        const feedbackCard = document.getElementById('feedbackCard');
-        if (feedbackCard) {
-            feedbackCard.style.display = state.awaiting_next ? 'block' : 'none';
-        }
-    }
-}
-
-nextBtn?.addEventListener('click', loadNextQuestion);
 </script>
 {% endblock %}

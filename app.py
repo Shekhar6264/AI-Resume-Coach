@@ -46,7 +46,20 @@ except ImportError:
     RetrievalQA = None
 
 from company_research import generate_company_research_report
-from interview_coach import generate_interview_questions, evaluate_interview_answer
+from interview_coach import (
+    generate_interview_questions,
+    evaluate_interview_answer,
+    evaluate_interview_answer_legacy,
+    InterviewConfig,
+    InterviewSessionState,
+    generate_question_bank,
+    select_questions_for_session,
+    generate_follow_ups,
+    evaluate_interview_answer as evaluate_interview_answer_new,
+    update_adaptive_state,
+    generate_final_report,
+    Question
+)
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -345,12 +358,12 @@ def _reset_interview_session():
     session["interview_mode"] = ""
     session["current_question_index"] = 0
     session["interview_history"] = []
-    session["interview_answers"] = []
-    session["interview_scores"] = []
-    session["interview_feedback"] = []
     session["awaiting_next"] = False
     session["interview_complete"] = False
     session["interview_final_report"] = None
+    session.pop("interview_session_state", None)
+    session.pop("interview_resume_text", None)
+    session.pop("interview_question_bank_stats", None)
 
 
 def _strip_markdown(text: str) -> str:
@@ -532,9 +545,6 @@ def _process_interview_action(form_data) -> dict:
             session["interview_mode"] = mode
             session["current_question_index"] = 0
             session["interview_history"] = []
-            session["interview_answers"] = []
-            session["interview_scores"] = []
-            session["interview_feedback"] = []
             session["awaiting_next"] = False
             session["interview_complete"] = False
             session["interview_final_report"] = None
@@ -554,22 +564,12 @@ def _process_interview_action(form_data) -> dict:
             interview_report = "Please type or transcribe your answer before submitting."
         else:
             question = questions[current_index]
-            evaluation = evaluate_interview_answer(question, answer_text)
+            evaluation = evaluate_interview_answer_legacy(question, answer_text)
             parsed_evaluation = _parse_interview_evaluation(evaluation)
-            answers = session.get("interview_answers", [])
-            scores = session.get("interview_scores", [])
-            feedback = session.get("interview_feedback", [])
-            answers.append(answer_text)
-            scores.append(evaluation)
-            feedback.append(evaluation)
-            session["interview_answers"] = answers
-            session["interview_scores"] = scores
-            session["interview_feedback"] = feedback
             interview_history.append(
                 {
                     "question": question,
                     "answer": answer_text,
-                    "evaluation": evaluation,
                     "evaluation_data": parsed_evaluation,
                 }
             )
@@ -611,36 +611,115 @@ def _process_interview_state_for_template(state: dict) -> dict:
     return state
 
 
+def _parse_int(value, default: int, minimum: int, maximum: int) -> int:
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError):
+        parsed = default
+    return max(minimum, min(maximum, parsed))
+
+
+def _large_question_bank_distribution() -> dict:
+    return {
+        "technical": 20,
+        "project": 20,
+        "resume": 20,
+        "behavioral": 10,
+        "hr": 10,
+        "system_design": 10,
+    }
+
+
+def _selection_distribution(mode: str, question_count: int) -> dict:
+    mode_key = (mode or "Mixed").strip().lower()
+    presets = {
+        "technical": {"technical": 5, "project": 2, "resume": 1, "behavioral": 1, "hr": 1},
+        "project": {"project": 5, "technical": 2, "resume": 2, "behavioral": 1},
+        "resume": {"resume": 5, "project": 2, "technical": 1, "behavioral": 1, "hr": 1},
+        "hr": {"hr": 4, "behavioral": 4, "resume": 1, "project": 1},
+        "system design": {"system_design": 5, "technical": 2, "project": 2, "behavioral": 1},
+        "mixed": {"resume": 2, "project": 2, "technical": 2, "behavioral": 2, "hr": 1, "system_design": 1},
+    }
+    base = presets.get(mode_key, presets["mixed"]).copy()
+    total = sum(base.values()) or 1
+    scaled = {key: max(0, round(value * question_count / total)) for key, value in base.items()}
+
+    while sum(scaled.values()) < question_count:
+        key = max(base, key=base.get)
+        scaled[key] = scaled.get(key, 0) + 1
+    while sum(scaled.values()) > question_count:
+        key = max(scaled, key=scaled.get)
+        if scaled[key] > 0:
+            scaled[key] -= 1
+        else:
+            break
+    return {key: value for key, value in scaled.items() if value > 0}
+
+
+def _current_enhanced_interview_question(session_state: InterviewSessionState):
+    if session_state.follow_up_queue:
+        return session_state.follow_up_queue[0]
+    if session_state.current_question_index < len(session_state.selected_questions):
+        return session_state.selected_questions[session_state.current_question_index]
+    return None
+
+
+def _finish_enhanced_interview_if_needed(session_state: InterviewSessionState, resume_text: str) -> None:
+    if session_state.interview_complete:
+        return
+    no_main_questions_left = session_state.current_question_index >= len(session_state.selected_questions)
+    no_follow_ups_left = not session_state.follow_up_queue
+    if no_main_questions_left and no_follow_ups_left:
+        session_state.interview_complete = True
+        session_state.final_report = generate_final_report(
+            session_state.interview_history,
+            session_state.config,
+            resume_text,
+        )
+
+
+def _get_current_resume_text() -> str:
+    if "resume_id" not in session or "resume_filename" not in session:
+        return ""
+    resume_path = os.path.join(
+        app.config["UPLOAD_FOLDER"], session["resume_id"], session["resume_filename"]
+    )
+    if not os.path.exists(resume_path):
+        return ""
+    return extract_text_from_pdf(resume_path)
+
+
 def summarize_interview_report(interview_history: list[dict], interview_mode: str) -> dict:
     technical_scores = []
     communication_scores = []
     confidence_scores = []
+    clarity_scores = []
     strengths = []
     weaknesses = []
     improvements = []
 
     for item in interview_history:
-        evaluation = item.get("evaluation", "")
-        tech_match = re.search(r"Technical.*?score\s*[:\-]?\s*(\d{1,3})", evaluation, re.IGNORECASE)
-        comm_match = re.search(r"Communication.*?score\s*[:\-]?\s*(\d{1,3})", evaluation, re.IGNORECASE)
-        conf_match = re.search(r"Confidence.*?score\s*[:\-]?\s*(\d{1,3})", evaluation, re.IGNORECASE)
-        if tech_match:
-            technical_scores.append(int(tech_match.group(1)))
-        if comm_match:
-            communication_scores.append(int(comm_match.group(1)))
-        if conf_match:
-            confidence_scores.append(int(conf_match.group(1)))
+        eval_data = item.get("evaluation_data") or {}
+        
+        tech = eval_data.get("technical_accuracy")
+        if tech is not None and isinstance(tech, (int, float)):
+            technical_scores.append(int(tech))
+            
+        comm = eval_data.get("communication")
+        if comm is not None and isinstance(comm, (int, float)):
+            communication_scores.append(int(comm))
+            
+        conf = eval_data.get("confidence")
+        if conf is not None and isinstance(conf, (int, float)):
+            confidence_scores.append(int(conf))
+            
+        clar = eval_data.get("clarity")
+        if clar is not None and isinstance(clar, (int, float)):
+            clarity_scores.append(int(clar))
 
-        strength_block = _extract_section(evaluation, ["Strengths"])
-        weakness_block = _extract_section(evaluation, ["Weaknesses", "Weak Areas"])
-        improvement_block = _extract_section(evaluation, ["Better answer example", "Better answer", "Improvement suggestions", "Improvement suggestion"])
-
-        if strength_block:
-            strengths.extend(_parse_bullets(strength_block))
-        if weakness_block:
-            weaknesses.extend(_parse_bullets(weakness_block))
-        if improvement_block:
-            improvements.extend(_parse_bullets(improvement_block))
+        strengths.extend(eval_data.get("strengths") or [])
+        weaknesses.extend(eval_data.get("weaknesses") or [])
+        improvements.extend(eval_data.get("improvement_suggestions") or [])
 
     def avg(values: list[int]) -> int:
         return int(sum(values) / len(values)) if values else 0
@@ -648,7 +727,7 @@ def summarize_interview_report(interview_history: list[dict], interview_mode: st
     technical = avg(technical_scores)
     communication = avg(communication_scores)
     confidence = avg(confidence_scores)
-    clarity = int((technical + communication + confidence) / 3) if (technical or communication or confidence) else 0
+    clarity = avg(clarity_scores) or int((technical + communication + confidence) / 3) if (technical or communication or confidence) else 0
     overall = int((technical + communication + confidence + clarity) / 4) if clarity else int((technical + communication + confidence) / 3) if (technical or communication or confidence) else 0
 
     hiring_recommendation = ""
@@ -660,13 +739,11 @@ def summarize_interview_report(interview_history: list[dict], interview_mode: st
         hiring_recommendation = "Needs improvement. Focus on strengthening technical knowledge and communication before reapplying."
 
     return {
-        "overview": {
-            "overall": overall,
-            "technical": technical,
-            "communication": communication,
-            "confidence": confidence,
-            "clarity": clarity,
-        },
+        "overall_score": overall,
+        "technical_score": technical,
+        "communication_score": communication,
+        "confidence_score": confidence,
+        "clarity_score": clarity,
         "strong_areas": strengths or ["No clear strengths were extracted from the responses."],
         "weak_areas": weaknesses or ["No significant weaknesses were extracted from the responses."],
         "improvement_plan": improvements or ["Provide more concise, structured responses with clearer examples and stronger context."],
@@ -675,11 +752,287 @@ def summarize_interview_report(interview_history: list[dict], interview_mode: st
     }
 
 
+
 @app.route("/api/interview-coach", methods=["POST"])
 def interview_coach_api():
     response_state = _process_interview_action(request.form)
     response_state = _process_interview_state_for_template(response_state)
     return jsonify(response_state)
+
+
+# =============================================================================
+# NEW ENHANCED INTERVIEW COACH API ENDPOINTS
+# =============================================================================
+
+@app.route("/api/interview-coach/start", methods=["POST"])
+def interview_coach_start():
+    """Start a new interview session with full configuration."""
+    try:
+        data = request.get_json(silent=True) or request.form
+        
+        # Get resume text
+        resume_text = ""
+        resume_file = request.files.get("resume_file")
+        if resume_file and resume_file.filename:
+            if not _allowed_file(resume_file.filename):
+                return jsonify({"error": "Only PDF resumes are supported for the interview coach."}), 400
+            resume_id = _get_or_create_resume_id()
+            upload_dir = os.path.join(app.config["UPLOAD_FOLDER"], resume_id)
+            os.makedirs(upload_dir, exist_ok=True)
+            filename = secure_filename(resume_file.filename)
+            resume_path = os.path.join(upload_dir, filename)
+            resume_file.save(resume_path)
+            resume_text = extract_text_from_pdf(resume_path)
+            session["resume_filename"] = filename
+
+        if not resume_text and "resume_id" in session and "resume_filename" in session:
+            resume_path = os.path.join(
+                app.config["UPLOAD_FOLDER"], session["resume_id"], session["resume_filename"]
+            )
+            if os.path.exists(resume_path):
+                resume_text = extract_text_from_pdf(resume_path)
+        
+        if not resume_text:
+            return jsonify({"error": "No resume found. Please upload a resume first."}), 400
+        
+        # Parse configuration
+        question_count = _parse_int(data.get("question_count", 10), 10, 5, 20)
+        config = InterviewConfig(
+            mode=data.get("mode", "Mixed"),
+            personality=data.get("personality", "Standard"),
+            difficulty=data.get("difficulty", "Mixed"),
+            company=data.get("company", "Generic"),
+            question_count=question_count,
+            distribution=_selection_distribution(data.get("mode", "Mixed"), question_count),
+            session_seed=uuid.uuid4().hex[:12]
+        )
+        
+        # Generate a large internal bank, then select a smaller randomized session set.
+        bank_config = InterviewConfig(
+            mode=config.mode,
+            personality=config.personality,
+            difficulty=config.difficulty,
+            company=config.company,
+            question_count=sum(_large_question_bank_distribution().values()),
+            distribution=_large_question_bank_distribution(),
+            session_seed=config.session_seed,
+        )
+        question_bank = generate_question_bank(resume_text, bank_config)
+        
+        # Select questions for session
+        selected_questions = select_questions_for_session(question_bank, config)
+        question_bank_stats = {cat: len(qs) for cat, qs in question_bank.items()}
+        
+        # Create session state
+        session_state = InterviewSessionState(
+            config=config,
+            question_bank={},
+            selected_questions=selected_questions,
+            current_question_index=0,
+            follow_up_queue=[],
+            interview_history=[],
+            performance_history=[],
+            adaptive_state={"current_difficulty": "medium", "trend": "stable", "avg_score": 0},
+            interview_complete=False,
+            final_report=None
+        )
+        
+        # Store in session
+        session["interview_session_state"] = session_state.to_dict()
+        session["interview_question_bank_stats"] = question_bank_stats
+        
+        # Return first question
+        first_question = selected_questions[0] if selected_questions else None
+        
+        return jsonify({
+            "success": True,
+            "config": config.to_dict(),
+            "total_questions": len(selected_questions),
+            "current_question": first_question.to_dict() if first_question else None,
+            "current_index": 0,
+            "progress_percent": int((1 / len(selected_questions)) * 100) if selected_questions else 0,
+            "question_bank_stats": question_bank_stats
+        })
+        
+    except Exception as e:
+        logger.error(f"Interview start error: {e}")
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/interview-coach/answer", methods=["POST"])
+def interview_coach_answer():
+    """Submit an answer and get evaluation + follow-ups."""
+    try:
+        data = request.get_json(silent=True) or request.form
+        answer_text = data.get("answer_text", "").strip()
+        
+        if not answer_text:
+            return jsonify({"error": "Answer text is required"}), 400
+        
+        # Load session state
+        session_data = session.get("interview_session_state")
+        if not session_data:
+            return jsonify({"error": "No active interview session"}), 400
+        
+        session_state = InterviewSessionState.from_dict(session_data)
+        resume_text = _get_current_resume_text()
+        config = session_state.config
+        
+        current_question = _current_enhanced_interview_question(session_state)
+        if current_question is None:
+            return jsonify({"error": "No current question"}), 400
+        
+        # Evaluate answer
+        evaluation = evaluate_interview_answer_new(current_question, answer_text, resume_text, config)
+        
+        # Record in history
+        history_entry = {
+            "question": current_question.to_dict(),
+            "answer": answer_text,
+            "evaluation_data": evaluation,
+            "question_category": current_question.category,
+            "is_follow_up": current_question.is_follow_up
+        }
+        session_state.interview_history.append(history_entry)
+        session_state.performance_history.append(evaluation)
+        
+        # Update adaptive state
+        session_state.adaptive_state = update_adaptive_state(
+            session_state.adaptive_state, evaluation, current_question
+        )
+        
+        answered_follow_up = current_question.is_follow_up
+        if answered_follow_up and session_state.follow_up_queue:
+            session_state.follow_up_queue.pop(0)
+        elif not answered_follow_up:
+            session_state.current_question_index += 1
+
+        # Generate follow-ups for main questions if warranted
+        follow_ups = []
+        if (not answered_follow_up) and evaluation.get("follow_up_warranted", False):
+            follow_ups = generate_follow_ups(
+                current_question, answer_text, resume_text, config, session_state.interview_history
+            )
+            session_state.follow_up_queue = follow_ups
+        
+        next_question = _current_enhanced_interview_question(session_state)
+        _finish_enhanced_interview_if_needed(session_state, resume_text)
+        
+        # Save session
+        session["interview_session_state"] = session_state.to_dict()
+        
+        # Prepare response
+        response = {
+            "success": True,
+            "evaluation": evaluation,
+            "current_question": current_question.to_dict(),
+            "next_question": next_question.to_dict() if next_question else None,
+            "current_index": session_state.current_question_index,
+            "total_questions": len(session_state.selected_questions),
+            "progress_percent": int(((session_state.current_question_index + 1) / len(session_state.selected_questions)) * 100) if session_state.selected_questions else 0,
+            "follow_ups": [fu.to_dict() for fu in follow_ups],
+            "has_follow_ups": len(session_state.follow_up_queue) > 0,
+            "interview_complete": session_state.interview_complete,
+            "adaptive_state": session_state.adaptive_state
+        }
+        
+        if session_state.interview_complete:
+            response["final_report"] = session_state.final_report
+        
+        return jsonify(response)
+        
+    except Exception as e:
+        logger.error(f"Interview answer error: {e}")
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/interview-coach/next", methods=["POST"])
+def interview_coach_next():
+    """Move to next question or follow-up."""
+    try:
+        session_data = session.get("interview_session_state")
+        if not session_data:
+            return jsonify({"error": "No active interview session"}), 400
+        
+        session_state = InterviewSessionState.from_dict(session_data)
+        
+        resume_text = _get_current_resume_text()
+        next_question = _current_enhanced_interview_question(session_state)
+        if next_question:
+            session["interview_session_state"] = session_state.to_dict()
+            return jsonify({
+                "success": True,
+                "current_question": next_question.to_dict(),
+                "current_index": session_state.current_question_index,
+                "total_questions": len(session_state.selected_questions),
+                "progress_percent": int(((session_state.current_question_index + 1) / len(session_state.selected_questions)) * 100) if session_state.selected_questions else 0,
+                "is_follow_up": next_question.is_follow_up,
+                "follow_ups_remaining": len(session_state.follow_up_queue)
+            })
+        
+        # No more questions
+        _finish_enhanced_interview_if_needed(session_state, resume_text)
+        session["interview_session_state"] = session_state.to_dict()
+        return jsonify({
+            "success": True,
+            "interview_complete": True,
+            "final_report": session_state.final_report,
+            "message": "No more questions. Interview complete."
+        })
+        
+    except Exception as e:
+        logger.error(f"Interview next error: {e}")
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/interview-coach/report", methods=["GET"])
+def interview_coach_report():
+    """Get the final interview report."""
+    try:
+        session_data = session.get("interview_session_state")
+        if not session_data:
+            return jsonify({"error": "No active interview session"}), 400
+        
+        session_state = InterviewSessionState.from_dict(session_data)
+        
+        if not session_state.interview_complete:
+            return jsonify({"error": "Interview not yet complete"}), 400
+        
+        return jsonify({
+            "success": True,
+            "final_report": session_state.final_report,
+            "interview_history": session_state.interview_history,
+            "config": session_state.config.to_dict()
+        })
+        
+    except Exception as e:
+        logger.error(f"Interview report error: {e}")
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/interview-coach/config-options", methods=["GET"])
+def interview_coach_config_options():
+    """Get available configuration options for the interview coach."""
+    return jsonify({
+        "modes": ["HR", "Technical", "Project", "Resume", "System Design", "Mixed"],
+        "personalities": ["Friendly", "Standard", "Strict", "FAANG", "Startup"],
+        "difficulties": ["Easy", "Medium", "Hard", "Mixed"],
+        "companies": ["Google", "Amazon", "Microsoft", "Meta", "EA", "Uber", "Flipkart", "Oracle", "Salesforce", "Generic"],
+        "default_distribution": {
+            "resume": 2,
+            "project": 3,
+            "technical": 2,
+            "behavioral": 1,
+            "hr": 1,
+            "follow_up": 1
+        }
+    })
+
+
+@app.route("/api/interview-coach/reset", methods=["POST"])
+def interview_coach_reset():
+    _reset_interview_session()
+    return jsonify({"success": True})
 
 
 # ---------------------------------------------------------------------------
@@ -966,9 +1319,6 @@ def interview_coach():
                 session["interview_mode"] = mode
                 session["current_question_index"] = 0
                 session["interview_history"] = []
-                session["interview_answers"] = []
-                session["interview_scores"] = []
-                session["interview_feedback"] = []
                 session["awaiting_next"] = False
                 session["interview_complete"] = False
                 session["interview_final_report"] = None
@@ -988,22 +1338,12 @@ def interview_coach():
                 interview_report = "Please type or transcribe your answer before submitting."
             else:
                 question = questions[current_index]
-                evaluation = evaluate_interview_answer(question, answer_text)
+                evaluation = evaluate_interview_answer_legacy(question, answer_text)
                 parsed_evaluation = _parse_interview_evaluation(evaluation)
-                answers = session.get("interview_answers", [])
-                scores = session.get("interview_scores", [])
-                feedback = session.get("interview_feedback", [])
-                answers.append(answer_text)
-                scores.append(evaluation)
-                feedback.append(evaluation)
-                session["interview_answers"] = answers
-                session["interview_scores"] = scores
-                session["interview_feedback"] = feedback
                 interview_history.append(
                     {
                         "question": question,
                         "answer": answer_text,
-                        "evaluation": evaluation,
                         "evaluation_data": parsed_evaluation,
                     }
                 )
