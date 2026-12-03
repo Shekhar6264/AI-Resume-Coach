@@ -24,11 +24,11 @@ def get_llm():
             return None
 
         _llm_instance = ChatGroq(
-            model="llama-3.3-70b-versatile",
+            model=os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
             temperature=0,
             api_key=groq_key,
         )
-        _llm_provider = "Groq (Llama-3.3-70B)"
+        _llm_provider = f"Groq ({os.getenv('GROQ_MODEL', 'openai/gpt-oss-120b')})"
 
     elif gemini_key:
         try:
@@ -38,11 +38,11 @@ def get_llm():
             return None
 
         _llm_instance = ChatGoogleGenerativeAI(
-            model="gemini-1.5-flash",
+            model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
             temperature=0,
             google_api_key=gemini_key,
         )
-        _llm_provider = "Google Gemini (gemini-1.5-flash)"
+        _llm_provider = f"Google Gemini ({os.getenv('GEMINI_MODEL', 'gemini-3.8-flash')})"
 
     else:
         _llm_provider = None

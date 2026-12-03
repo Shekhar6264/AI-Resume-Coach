@@ -1,12 +1,17 @@
 import os
 import re
+import json
 import uuid
 import shutil
 import logging
+import urllib.parse
+import urllib.request
+import urllib.error
 
 from flask import Flask, request, render_template, redirect, url_for, session, jsonify
 from werkzeug.utils import secure_filename
 from dotenv import load_dotenv
+from auth_service import auth_bp, current_user, load_role_plan, login_required, save_role_plan
 
 # PDF extraction
 try:
@@ -62,6 +67,305 @@ from interview_coach import (
 )
 
 # ---------------------------------------------------------------------------
+# Skill Gap Analysis (per PDF design: levels 0-4, importance weighting, priority)
+# ---------------------------------------------------------------------------
+
+# Estimated skill level of student: 0=no evidence, 1=evidence in one project/course,
+# 2=evidence in several projects, 3=evidence with practice, 4=mastery
+STUDENT_LEVEL_DESC = {
+    0: "No evidence of skill presence",
+    1: "Evidence in one coursework/project",
+    2: "Evidence in several projects",
+    3: "Evidence with practice/experience",
+    4: "Mastery / extensive experience",
+}
+
+# Expected skill level from job description: 1-4
+EXPECTED_LEVEL_DESC = {
+    1: "Basic familiarity",
+    2: "Working proficiency",
+    3: "Strong proficiency",
+    4: "Expert level",
+}
+
+# Skill importance weights from job description (normalized)
+# These are placeholder; in production, these would come from job analysis
+DEFAULT_SKILL_WEIGHTS = {
+    "python": 1.0,
+    "java": 1.0,
+    "javascript": 1.0,
+    "typescript": 1.0,
+    "react": 0.9,
+    "aws": 0.8,
+    "docker": 0.8,
+    "kubernetes": 0.7,
+    "sql": 1.0,
+    "git": 0.6,
+}
+
+
+def assess_skill_level(resume_text: str, skill: str) -> int:
+    """
+    Estimate the student's skill level (0-4) based on evidence in resume.
+    Level 0: No evidence. Level 1: One project/course. Level 2: Several projects.
+    Level 3: Evidence with practice. Level 4: Mastery.
+    """
+    if not resume_text or not skill:
+        return 0
+
+    lower_text = resume_text.lower()
+    skill_pattern = skill.lower()
+
+    # Count occurrences/projects evidence
+    # Simple heuristic: count how many times the skill appears with context
+    import re
+
+    # Find mentions with context - look for skill in project descriptions, coursework, etc.
+    mentions = re.findall(rf'\b{re.escape(skill_pattern)}\b', lower_text)
+    mention_count = len(mentions)
+
+    # Also check for related terms/context
+    # If skill appears in multiple project descriptions, that's stronger evidence
+    project_keywords = ["project", "internship", "experience", "work", "developed", "built", "created"]
+    project_context_count = 0
+    for kw in project_keywords:
+        # Build pattern: keyword followed by skill OR skill followed by keyword
+        escaped_kw = re.escape(kw)
+        escaped_skill = re.escape(skill_pattern)
+        pattern = rf"\b{escaped_kw}\b.*\b{escaped_skill}\b|\b{escaped_skill}\b.*\b{escaped_kw}\b"
+        project_context_count += len(re.findall(pattern, lower_text))
+
+    # Heuristic for level assignment
+    if mention_count == 0:
+        return 0  # No evidence
+    elif mention_count <= 2 and project_context_count <= 1:
+        return 1  # Evidence in one project/course
+    elif mention_count <= 5 and project_context_count <= 3:
+        return 2  # Evidence in several projects
+    elif mention_count > 5 or project_context_count > 3:
+        return 3  # Evidence with practice
+    else:
+        return 4  # Mastery (extensive evidence)
+
+
+def calculate_skill_gap(student_level: int, expected_level: int) -> int:
+    """Calculate skill gap: g = max(0, expected - student)"""
+    return max(0, expected_level - student_level)
+
+
+def calculate_priority(gap: int, importance_weight: float) -> float:
+    """Calculate priority: p = a * g / 4"""
+    return (importance_weight * gap) / 4.0
+
+
+def analyze_skill_gaps(resume_text: str, job_requirements: dict) -> dict:
+    """
+    Full skill gap analysis per PDF Section E design.
+    Returns gaps with levels, gaps, priorities, and recommendations.
+    """
+    if not resume_text:
+        return {"error": "No resume text available"}
+
+    gaps = []
+    all_skills = set(DEFAULT_SKILL_WEIGHTS.keys())
+
+    # Check each skill
+    for skill in all_skills:
+        student_level = assess_skill_level(resume_text, skill)
+        # Expected level: default to 2 (working proficiency) if not specified
+        expected_level = job_requirements.get(skill, 2) if isinstance(job_requirements, dict) else 2
+        gap = calculate_skill_gap(student_level, expected_level)
+        priority = calculate_priority(gap, DEFAULT_SKILL_WEIGHTS.get(skill, 1.0))
+
+        gaps.append({
+            "skill": skill,
+            "student_level": student_level,
+            "student_level_desc": STUDENT_LEVEL_DESC.get(student_level, "Unknown"),
+            "expected_level": expected_level,
+            "expected_level_desc": EXPECTED_LEVEL_DESC.get(expected_level, "Unknown"),
+            "gap": gap,
+            "priority": round(priority, 2),
+        })
+
+    # Sort by priority (highest first)
+    gaps.sort(key=lambda x: x["priority"], reverse=True)
+
+    # Calculate overall metrics
+    total_gaps = sum(1 for g in gaps if g["gap"] > 0)
+    avg_priority = sum(g["priority"] for g in gaps) / len(gaps) if gaps else 0
+
+    return {
+        "gaps": gaps,
+        "total_skills_checked": len(gaps),
+        "skills_with_gaps": total_gaps,
+        "average_priority": round(avg_priority, 2),
+        "resume_text_analyzed": len(resume_text),
+    }
+
+
+# ---------------------------------------------------------------------------
+# DSA Practice Resources (for skill gap remediation)
+# ---------------------------------------------------------------------------
+
+DSA_TOPICS = {
+    "binary search": {
+        "description": "Search a sorted array by repeatedly dividing the search interval",
+        "leetcode_problems": [
+            {"id": "704", "title": "Binary Search", "difficulty": "Easy", "url": "https://leetcode.com/problems/binary-search/"},
+            {"id": "35", "title": "Search Insert Position", "difficulty": "Easy", "url": "https://leetcode.com/problems/search-insert-position/"},
+            {"id": "153", "title": "Find in Mountain Array", "difficulty": "Medium", "url": "https://leetcode.com/problems/find-in-mountain-array/"},
+            {"id": "33", "title": "Search in Rotated Sorted Array", "difficulty": "Medium", "url": "https://leetcode.com/problems/search-in-rotated-sorted-array/"},
+        ],
+        "gfg_problems": [
+            {"id": "", "title": "Binary Search", "difficulty": "Easy", "url": "https://www.geeksforgeeks.org/binary-search/"},
+        ],
+        "concepts": ["sorted array", "divide and conquer", "time complexity O(log n)"]
+    },
+    "binary tree": {
+        "description": "Tree data structure where each node has at most 2 children",
+        "leetcode_problems": [
+            {"id": "100", "title": "Same Tree", "difficulty": "Easy", "url": "https://leetcode.com/problems/same-tree/"},
+            {"id": "101", "title": "Symmetric Tree", "difficulty": "Easy", "url": "https://leetcode.com/problems/symmetric-tree/"},
+        ],
+        "gfg_problems": [
+            {"id": "", "title": "Binary Tree Traversal", "difficulty": "Easy", "url": "https://www.geeksforgeeks.org/binary-tree-traversal/"},
+        ],
+    },
+    "linked list": {
+        "description": "Linear data structure elements stored in separate memory locations",
+        "leetcode_problems": [
+            {"id": "206", "title": "Reverse Linked List", "difficulty": "Easy", "url": "https://leetcode.com/problems/reverse-linked-list/"},
+            {"id": "21", "title": "Merge Two Sorted Lists", "difficulty": "Easy", "url": "https://leetcode.com/problems/merge-two-sorted-lists/"},
+        ],
+        "gfg_problems": [
+            {"id": "", "title": "Linked List Deletion", "difficulty": "Easy", "url": "https://www.geeksforgeeks.org/deletion-in-linked-list/"},
+        ],
+    },
+    "sorting": {
+        "description": "Arrange elements in a specific order (ascending/descending)",
+        "leetcode_problems": [
+            {"id": "912", "title": "Sort an Array", "difficulty": "Medium", "url": "https://leetcode.com/problems/sort-an-array/"},
+        ],
+        "gfg_problems": [
+            {"id": "", "title": "Sorting Algorithms", "difficulty": "Medium", "url": "https://www.geeksforgeeks.org/sorting-algorithms/"},
+        ],
+    },
+    "dynamic programming": {
+        "description": "Solve problems by breaking them into overlapping subproblems",
+        "leetcode_problems": [
+            {"id": "70", "title": "Climbing Stairs", "difficulty": "Easy", "url": "https://leetcode.com/problems/climbing-stairs/"},
+            {"id": "70", "title": "Coin Change", "difficulty": "Medium", "url": "https://leetcode.com/problems/coin-change/"},
+        ],
+        "gfg_problems": [
+            {"id": "", "title": "Dynamic Programming Introduction", "difficulty": "Easy", "url": "https://www.geeksforgeeks.org/dynamic-programming/"},
+        ],
+    }
+}
+
+
+def get_dsa_resources(weak_topics: list) -> dict:
+    """
+    Get practice resources for weak DSA topics.
+    Returns LeetCode and GeeksforGeeks links organized by topic.
+    """
+    resources = {}
+
+    for topic in weak_topics:
+        topic_lower = topic.lower().strip()
+        if topic_lower in DSA_TOPICS:
+            resources[topic] = DSA_TOPICS[topic_lower]
+        else:
+            # Try partial match
+            found = False
+            for key, value in DSA_TOPICS.items():
+                if topic_lower in key.lower() or key.lower() in topic_lower:
+                    resources[topic] = value
+                    found = True
+                    break
+            if not found:
+                # Return generic resources
+                resources[topic] = {
+                    "description": f"Practice resources for {topic}",
+                    "leetcode_problems": [
+                        {"id": "", "title": f"{topic} practice", "difficulty": "Medium", "url": f"https://leetcode.com/problems/{topic.replace(' ', '-').lower()}/"}
+                    ],
+                    "gfg_problems": [{"id": "", "title": f"{topic} practice", "difficulty": "Medium", "url": f"https://www.geeksforgeeks.org/{topic.replace(' ', '-').lower()}/"}]
+                }
+
+    return resources
+
+
+def format_practice_questions(resources: dict) -> str:
+    """
+    Format practice questions as HTML with clickable links.
+    """
+    if not resources:
+        return "<p>No specific DSA topics identified as weak. Focus on general algorithmic practice.</p>"
+
+    html_parts = []
+
+    for topic, topic_resources in resources.items():
+        html_parts.append(f'''
+        <div class="glass-panel rounded-xl p-4 mb-4 border-brand-500/20 border-transition">
+            <h5 class="text-white font-bold text-sm uppercase tracking-wider mb-3">
+                <i class="fa-solid fa-brain text-brand-400 mr-2"></i>{topic.capitalize()}
+            </h5>
+            <p class="text-[10px] text-dark-400 mb-3">{topic_resources.get('description', '')}</p>
+
+            <div class="grid grid-cols-2 gap-2">
+                <!-- LeetCode Links -->
+                <div>
+                    <p class="text-[10px] text-dark-400 uppercase tracking-wider text-brand-300 mb-2">LeetCode Practice</p>
+                    <ul class="space-y-1>
+''')
+        # Add LeetCode problems
+        leetcode_problems = topic_resources.get('leetcode_problems', [])
+        if leetcode_problems:
+            for problem in leetcode_problems:
+                html_parts.append(f'''
+                            <li>
+                                <a href="{problem.get('url', '#')}"
+                                   target="_blank"
+                                   class="text-sm text-brand-400 hover:text-brand-300 transition-colors flex items-center space-x-2 rounded px-2 py-1 group">
+                                    <i class="fa-solid fa-link text-[9px]"></i>
+                                    <span>{problem.get('title', 'Problem')}</span>
+                                    <span class="text-[8px] bg-brand-500/20 text-brand-400 px-1 py-0.5 rounded ml-auto">{problem.get('difficulty', '')}</span>
+                                </a>
+                            </li>
+                        ''')
+
+        html_parts.append('''</ul>
+                </div>
+
+                <!-- GFG Links -->
+                <div>
+                    <p class="text-[10px] text-dark-400 uppercase tracking-wider text-emerald-400 mb-2">GeeksforGeeks</p>
+                    <ul class="space-y-1>
+''')
+        # Add GFG problems
+        gfg_problems = topic_resources.get('gfg_problems', [])
+        if gfg_problems:
+            for problem in gfg_problems:
+                html_parts.append(f'''
+                            <li>
+                                <a href="{problem.get('url', '#')}"
+                                   target="_blank"
+                                   class="text-sm text-emerald-400 hover:text-emerald-300 transition-colors flex items-center space-x-2 rounded px-2 py-1 group">
+                                    <i class="fa-solid fa-code text-[9px]"></i>
+                                    <span>{problem.get('title', 'Article')}</span>
+                                </a>
+                            </li>
+                        ''')
+
+        html_parts.append('''</ul>
+                </div>
+            </div>
+        </div>
+        ''')
+
+    return "\n".join(html_parts) if html_parts else "<p>No resources available for the identified topics.</p>"
+
+# ---------------------------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------------------------
 load_dotenv()
@@ -73,6 +377,7 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
+app.jinja_env.add_extension("jinja2.ext.do")
 app.secret_key = os.getenv("FLASK_SECRET_KEY", os.urandom(32).hex())
 
 UPLOAD_FOLDER = "uploads"
@@ -82,12 +387,31 @@ MAX_CONTENT_LENGTH = 10 * 1024 * 1024  # 10 MB
 
 app.config["UPLOAD_FOLDER"] = UPLOAD_FOLDER
 app.config["MAX_CONTENT_LENGTH"] = MAX_CONTENT_LENGTH
+app.register_blueprint(auth_bp)
+
+
+@app.before_request
+def protect_workspace_apis():
+    """Require a signed-in account for React workspace data and AI actions."""
+    path = request.path
+    if not (path.startswith("/api/") or path in {"/job", "/ask"}):
+        return None
+    if path.startswith("/api/auth/"):
+        return None
+    user = current_user()
+    if user and session.get("auth_email") and session.get("auth_email") != user["email"]:
+        session.clear()
+        return jsonify({"error": "This browser session belongs to another account. Please sign in again."}), 401
+    if user:
+        session.setdefault("auth_email", user["email"])
+        return None
+    return jsonify({"error": "Please sign in to continue."}), 401
 
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 os.makedirs(VECTOR_INDEX_FOLDER, exist_ok=True)
 
 # ---------------------------------------------------------------------------
-# LLM Initialisation (supports Groq → OpenAI fallback)
+# LLM Initialisation (supports Groq and Gemini)
 # ---------------------------------------------------------------------------
 _llm_instance = None
 _llm_provider = None
@@ -106,21 +430,21 @@ def get_llm():
         from langchain_groq import ChatGroq
 
         _llm_instance = ChatGroq(
-            model="llama-3.3-70b-versatile",
+            model=os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
             temperature=0,
             api_key=groq_key,
         )
-        _llm_provider = "Groq (Llama-3.3-70B)"
+        _llm_provider = f"Groq ({os.getenv('GROQ_MODEL', 'openai/gpt-oss-120b')})"
 
     elif gemini_key:
         from langchain_google_genai import ChatGoogleGenerativeAI
 
         _llm_instance = ChatGoogleGenerativeAI(
-            model="gemini-1.5-flash",
+            model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
             temperature=0,
             google_api_key=gemini_key,
         )
-        _llm_provider = "Google Gemini (gemini-1.5-flash)"
+        _llm_provider = f"Google Gemini ({os.getenv('GEMINI_MODEL', 'gemini-3.8-flash')})"
 
     else:
         _llm_provider = None
@@ -619,7 +943,20 @@ def _parse_int(value, default: int, minimum: int, maximum: int) -> int:
     return max(minimum, min(maximum, parsed))
 
 
-def _large_question_bank_distribution() -> dict:
+def _large_question_bank_distribution(mode: str = "Mixed") -> dict:
+    mode_key = (mode or "Mixed").strip().lower()
+    if mode_key == "technical":
+        return {"technical": 30}
+    elif mode_key == "project":
+        return {"project": 30}
+    elif mode_key == "resume":
+        return {"resume": 30}
+    elif mode_key == "hr":
+        return {"hr": 30}
+    elif mode_key in ("system design", "system_design"):
+        return {"system_design": 30}
+    elif mode_key == "behavioral":
+        return {"behavioral": 30}
     return {
         "technical": 20,
         "project": 20,
@@ -632,15 +969,23 @@ def _large_question_bank_distribution() -> dict:
 
 def _selection_distribution(mode: str, question_count: int) -> dict:
     mode_key = (mode or "Mixed").strip().lower()
+    if mode_key == "technical":
+        return {"technical": question_count}
+    elif mode_key == "project":
+        return {"project": question_count}
+    elif mode_key == "resume":
+        return {"resume": question_count}
+    elif mode_key == "hr":
+        return {"hr": question_count}
+    elif mode_key in ("system design", "system_design"):
+        return {"system_design": question_count}
+    elif mode_key == "behavioral":
+        return {"behavioral": question_count}
+
     presets = {
-        "technical": {"technical": 5, "project": 2, "resume": 1, "behavioral": 1, "hr": 1},
-        "project": {"project": 5, "technical": 2, "resume": 2, "behavioral": 1},
-        "resume": {"resume": 5, "project": 2, "technical": 1, "behavioral": 1, "hr": 1},
-        "hr": {"hr": 4, "behavioral": 4, "resume": 1, "project": 1},
-        "system design": {"system_design": 5, "technical": 2, "project": 2, "behavioral": 1},
         "mixed": {"resume": 2, "project": 2, "technical": 2, "behavioral": 2, "hr": 1, "system_design": 1},
     }
-    base = presets.get(mode_key, presets["mixed"]).copy()
+    base = presets["mixed"].copy()
     total = sum(base.values()) or 1
     scaled = {key: max(0, round(value * question_count / total)) for key, value in base.items()}
 
@@ -813,8 +1158,8 @@ def interview_coach_start():
             personality=config.personality,
             difficulty=config.difficulty,
             company=config.company,
-            question_count=sum(_large_question_bank_distribution().values()),
-            distribution=_large_question_bank_distribution(),
+            question_count=sum(_large_question_bank_distribution(config.mode).values()),
+            distribution=_large_question_bank_distribution(config.mode),
             session_seed=config.session_seed,
         )
         question_bank = generate_question_bank(resume_text, bank_config)
@@ -950,11 +1295,17 @@ def interview_coach_answer():
 def interview_coach_next():
     """Move to next question or follow-up."""
     try:
+        data = request.get_json(silent=True) or request.form or {}
+        skip_follow_up = data.get("skip_follow_up", False) or data.get("action") == "skip"
+
         session_data = session.get("interview_session_state")
         if not session_data:
             return jsonify({"error": "No active interview session"}), 400
         
         session_state = InterviewSessionState.from_dict(session_data)
+
+        if skip_follow_up:
+            session_state.follow_up_queue = []
         
         resume_text = _get_current_resume_text()
         next_question = _current_enhanced_interview_question(session_state)
@@ -992,19 +1343,29 @@ def interview_coach_report():
         session_data = session.get("interview_session_state")
         if not session_data:
             return jsonify({"error": "No active interview session"}), 400
-        
+
         session_state = InterviewSessionState.from_dict(session_data)
-        
+
         if not session_state.interview_complete:
             return jsonify({"error": "Interview not yet complete"}), 400
-        
+
+        # Add skill gap analysis to final report
+        resume_text = session_state.resume_text if hasattr(session_state, 'resume_text') else ""
+        skill_gap_analysis = {}
+        if resume_text:
+            job_requirements = session_state.config.to_dict().get("job_requirements", {}) if hasattr(session_state.config, 'to_dict') else {}
+            if not job_requirements and "job_requirements" in session:
+                job_requirements = session.get("job_requirements", {})
+            skill_gap_analysis = analyze_skill_gaps(resume_text, job_requirements)
+
         return jsonify({
             "success": True,
             "final_report": session_state.final_report,
             "interview_history": session_state.interview_history,
-            "config": session_state.config.to_dict()
+            "config": session_state.config.to_dict(),
+            "skill_gap_analysis": skill_gap_analysis
         })
-        
+
     except Exception as e:
         logger.error(f"Interview report error: {e}")
         return jsonify({"error": str(e)}), 500
@@ -1013,6 +1374,7 @@ def interview_coach_report():
 @app.route("/api/interview-coach/config-options", methods=["GET"])
 def interview_coach_config_options():
     """Get available configuration options for the interview coach."""
+    user = current_user()
     return jsonify({
         "modes": ["HR", "Technical", "Project", "Resume", "System Design", "Mixed"],
         "personalities": ["Friendly", "Standard", "Strict", "FAANG", "Startup"],
@@ -1143,7 +1505,43 @@ def upload_file():
     session["resume_filename"] = filename
 
     # Run resume analysis via LLM
-    resume_analysis = run_resume_analysis(resume_text)
+    try:
+        resume_analysis = run_resume_analysis(resume_text)
+    except Exception:
+        logger.exception("Resume analysis provider failed")
+        message = (
+            "Resume text was extracted, but AI analysis is currently unavailable. "
+            "Check the configured LLM model and API access, then try again."
+        )
+        if _is_api_request():
+            return jsonify({"error": message, "resume_id": resume_id}), 502
+        return render_template("index.html", error=message), 502
+
+    # Add skill gap analysis (job requirements from form)
+    job_requirements = request.form.get("job_requirements", "")
+    skill_gap_analysis = {}
+    if job_requirements:
+        try:
+            job_reqs = json.loads(job_requirements) if job_requirements.startswith("{") else {}
+            skill_gap_analysis = analyze_skill_gaps(resume_text, job_reqs)
+        except (json.JSONDecodeError, Exception) as e:
+            logger.warning(f"Skill gap analysis error: {e}")
+
+    # Add skill gap analysis
+    job_requirements = request.form.get("job_requirements", "")
+    skill_gap_analysis = {}
+    if job_requirements:
+        try:
+            job_reqs = json.loads(job_requirements) if job_requirements.startswith("{") else {}
+            skill_gap_analysis = analyze_skill_gaps(resume_text, job_reqs)
+        except (json.JSONDecodeError, Exception) as e:
+            logger.warning(f"Skill gap analysis error: {e}")
+
+    try:
+        with open(os.path.join(upload_dir, "analysis.json"), "w", encoding="utf-8") as analysis_file:
+            json.dump({"resume_analysis": resume_analysis, "skill_gap_analysis": skill_gap_analysis}, analysis_file)
+    except OSError:
+        logger.exception("Could not persist resume analysis for the current session")
 
     if _is_api_request():
         return jsonify(
@@ -1152,6 +1550,7 @@ def upload_file():
                 "filename": filename,
                 "llm_provider": get_llm_provider_name() or "Unavailable (Check credentials)",
                 "resume_id": resume_id,
+                "skill_gap_analysis": skill_gap_analysis,
             }
         )
 
@@ -1160,12 +1559,281 @@ def upload_file():
         resume_analysis=resume_analysis,
         filename=filename,
         llm_provider=get_llm_provider_name() or "Unavailable (Check credentials)",
+        skill_gap_analysis=skill_gap_analysis,
     )
 
 
 @app.route("/api/upload", methods=["POST"])
 def upload_file_api():
     return upload_file()
+
+
+@app.route("/api/session", methods=["GET"])
+def session_state_api():
+    """Return the current browser session's resumable UI state without resume text."""
+    resume_id = session.get("resume_id")
+    filename = session.get("resume_filename")
+    resume_path = (
+        os.path.join(app.config["UPLOAD_FOLDER"], resume_id, filename)
+        if resume_id and filename else None
+    )
+    interview = session.get("interview_session_state") or {}
+    selected = interview.get("selected_questions", [])
+    index = interview.get("current_question_index", 0)
+    current_question = None
+    followups = interview.get("follow_up_queue", [])
+    if followups:
+        current_question = followups[0]
+    elif index < len(selected):
+        current_question = selected[index]
+
+    saved_analysis = {}
+    if resume_id:
+        analysis_path = os.path.join(app.config["UPLOAD_FOLDER"], resume_id, "analysis.json")
+        try:
+            with open(analysis_path, "r", encoding="utf-8") as analysis_file:
+                saved_analysis = json.load(analysis_file)
+        except (OSError, json.JSONDecodeError):
+            saved_analysis = {}
+
+    user = current_user()
+    return jsonify({
+        "resume": {
+            "uploaded": bool(resume_path and os.path.exists(resume_path)),
+            "filename": filename if resume_path and os.path.exists(resume_path) else None,
+            "analysis": saved_analysis.get("resume_analysis"),
+            "skill_gap_analysis": saved_analysis.get("skill_gap_analysis", {}),
+        },
+        "interview": {
+            "active": bool(interview),
+            "complete": bool(interview.get("interview_complete", False)),
+            "config": interview.get("config"),
+            "current_question": current_question,
+            "current_index": index,
+            "total_questions": len(selected),
+            "history": interview.get("interview_history", []),
+            "adaptive_state": interview.get("adaptive_state", {}),
+            "final_report": interview.get("final_report"),
+        },
+        "role_plan": load_role_plan(user["email"]),
+    })
+
+
+ROLE_SKILLS = {
+    "python": {"aliases": ["python"], "category": "language"},
+    "java": {"aliases": ["java"], "category": "language"},
+    "javascript": {"aliases": ["javascript", "js"], "category": "language"},
+    "typescript": {"aliases": ["typescript", "ts"], "category": "language"},
+    "react": {"aliases": ["react", "react.js", "reactjs"], "category": "framework"},
+    "sql": {"aliases": ["sql", "structured query language"], "category": "database"},
+    "dsa": {"aliases": ["data structures", "algorithms", "dsa"], "category": "dsa"},
+    "arrays": {"aliases": ["array", "arrays"], "category": "dsa"},
+    "binary search": {"aliases": ["binary search"], "category": "dsa"},
+    "linked lists": {"aliases": ["linked list", "linked lists"], "category": "dsa"},
+    "trees": {"aliases": ["binary tree", "trees", "tree traversal"], "category": "dsa"},
+    "graphs": {"aliases": ["graph", "graphs", "graph traversal"], "category": "dsa"},
+    "dynamic programming": {"aliases": ["dynamic programming", "dp"], "category": "dsa"},
+    "sorting": {"aliases": ["sorting", "sort algorithms"], "category": "dsa"},
+    "operating systems": {"aliases": ["operating system", "operating systems", "os", "process scheduling", "deadlock"], "category": "theory"},
+    "dbms": {"aliases": ["dbms", "database management", "normalization", "transactions"], "category": "theory"},
+    "computer networks": {"aliases": ["computer network", "computer networks", "networking", "tcp/ip", "osi model"], "category": "theory"},
+    "oop": {"aliases": ["object oriented", "object-oriented", "oop", "design patterns"], "category": "theory"},
+    "aptitude": {"aliases": ["aptitude", "quantitative reasoning", "logical reasoning"], "category": "aptitude"},
+    "aws": {"aliases": ["aws", "amazon web services"], "category": "cloud"},
+    "docker": {"aliases": ["docker", "containers"], "category": "cloud"},
+    "kubernetes": {"aliases": ["kubernetes", "k8s"], "category": "cloud"},
+    "communication": {"aliases": ["communication", "presentation", "stakeholder"], "category": "professional"},
+    "machine learning": {"aliases": ["machine learning", "ml", "model training"], "category": "data"},
+    "statistics": {"aliases": ["statistics", "statistical", "probability"], "category": "data"},
+}
+
+ROLE_BASELINES = {
+    "software": ["dsa", "sql", "operating systems", "dbms", "computer networks", "oop", "aptitude", "communication"],
+    "backend": ["dsa", "python", "java", "sql", "dbms", "operating systems", "computer networks", "oop", "aptitude", "communication"],
+    "frontend": ["dsa", "javascript", "typescript", "react", "sql", "oop", "aptitude", "communication"],
+    "data": ["python", "sql", "statistics", "machine learning", "dsa", "aptitude", "communication"],
+    "devops": ["python", "aws", "docker", "kubernetes", "operating systems", "computer networks", "sql", "aptitude", "communication"],
+}
+
+
+def _role_baseline(role_title):
+    role = role_title.lower()
+    if any(token in role for token in ("frontend", "front-end", "ui engineer", "react")):
+        return ROLE_BASELINES["frontend"]
+    if any(token in role for token in ("backend", "back-end", "api engineer")):
+        return ROLE_BASELINES["backend"]
+    if any(token in role for token in ("data scientist", "machine learning", "ml engineer", "data analyst")):
+        return ROLE_BASELINES["data"]
+    if any(token in role for token in ("devops", "cloud engineer", "platform engineer", "site reliability")):
+        return ROLE_BASELINES["devops"]
+    if any(token in role for token in ("software", "developer", "engineer", "sde", "intern")):
+        return ROLE_BASELINES["software"]
+    return []
+
+
+@app.route("/api/role-plan", methods=["POST"])
+@login_required
+def create_role_plan_api():
+    """Compare resume evidence with the selected role and build ranked learning tasks."""
+    data = request.get_json(silent=True) or {}
+    role_title = str(data.get("role_title", "")).strip()[:120]
+    job_description = str(data.get("job_description", "")).strip()[:20000]
+    if not role_title:
+        return jsonify({"error": "Choose a target role to build its preparation plan."}), 400
+    resume_id = session.get("resume_id")
+    filename = session.get("resume_filename")
+    resume_path = os.path.join(app.config["UPLOAD_FOLDER"], resume_id or "", filename or "")
+    resume_text = extract_text_from_pdf(resume_path) if os.path.isfile(resume_path) else ""
+    if not resume_text:
+        return jsonify({"error": "Upload a text-based PDF resume before creating a role-specific plan."}), 400
+
+    role_text = f"{role_title}\n{job_description}".lower()
+    required = _role_baseline(role_title)
+    detected = []
+    for skill, info in ROLE_SKILLS.items():
+        if any(re.search(rf"(?<![\w]){re.escape(alias)}(?![\w])", role_text) for alias in info["aliases"]):
+            detected.append(skill)
+    # Explicit role description skills take precedence, while role baselines fill in core expectations.
+    selected = list(dict.fromkeys(detected + required))
+    if not selected:
+        selected = ["dsa", "sql", "operating systems", "dbms", "computer networks", "oop", "aptitude"]
+
+    matched = []
+    for skill in selected:
+        aliases = ROLE_SKILLS[skill]["aliases"]
+        evidence_level = max(assess_skill_level(resume_text, alias) for alias in aliases)
+        expected_level = 3 if skill in detected else 2
+        weight = 1.2 if skill in detected else 0.8
+        gap = calculate_skill_gap(evidence_level, expected_level)
+        matched.append({
+            "skill": skill,
+            "category": ROLE_SKILLS[skill]["category"],
+            "student_level": evidence_level,
+            "student_level_desc": STUDENT_LEVEL_DESC[evidence_level],
+            "expected_level": expected_level,
+            "expected_level_desc": EXPECTED_LEVEL_DESC[expected_level],
+            "gap": gap,
+            "required_by_role": skill in detected,
+            "priority": round(calculate_priority(gap, weight), 2),
+        })
+    matched.sort(key=lambda item: (item["priority"], item["gap"]), reverse=True)
+    weak_skills = [skill for skill in matched if skill["gap"] > 0]
+    learning_topics = list(weak_skills)
+    # Expand a broad DSA gap into a concrete practice sequence with problem-level resources.
+    dsa_gap = next((skill for skill in weak_skills if skill["skill"] == "dsa"), None)
+    if dsa_gap:
+        for topic in ("arrays", "binary search", "linked lists", "trees", "graphs", "dynamic programming"):
+            if not any(item["skill"] == topic for item in learning_topics):
+                learning_topics.append({
+                    **dsa_gap, "skill": topic, "category": "dsa",
+                    "required_by_role": False, "learning_sequence": True,
+                })
+    plan = {
+        "role_title": role_title,
+        "skills": matched,
+        "weak_skills": weak_skills,
+        "learning_topics": learning_topics,
+        "skills_checked": len(matched),
+        "skills_with_gaps": sum(skill["gap"] > 0 for skill in matched),
+        "assessment_note": "Skill levels are resume evidence estimates, not a measure of employability. Edit your profile or practice history as you build evidence.",
+    }
+    save_role_plan(current_user()["email"], plan)
+    return jsonify(plan)
+
+
+PREFERRED_YOUTUBE_CHANNELS = [
+    "take u forward", "tuf", "neso academy", "tutorials point", "apna college",
+    "geeksforgeeks", "geeks for geeks", "sudhakar atchala",
+]
+
+
+@app.route("/api/youtube", methods=["GET"])
+@login_required
+def youtube_lessons_api():
+    """Search YouTube Data API without exposing its API key to the browser."""
+    topic = request.args.get("topic", "computer science interview preparation").strip()[:120]
+    fallback = [{
+        "channel": channel.title(),
+        "url": "https://www.youtube.com/results?search_query=" + urllib.parse.quote_plus(f"{topic} {channel}"),
+    } for channel in PREFERRED_YOUTUBE_CHANNELS]
+    api_key = os.getenv("YOUTUBE_API_KEY")
+    if not api_key:
+        return jsonify({"configured": False, "videos": [], "channel_searches": fallback})
+    params = urllib.parse.urlencode({
+        "part": "snippet", "type": "video", "maxResults": 20,
+        "q": topic, "key": api_key,
+    })
+    url = "https://www.googleapis.com/youtube/v3/search?" + params
+    try:
+        with urllib.request.urlopen(url, timeout=8) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        videos = []
+        for item in payload.get("items", []):
+            snippet = item.get("snippet", {})
+            video_id = item.get("id", {}).get("videoId")
+            if not video_id:
+                continue
+            channel = snippet.get("channelTitle", "")
+            channel_norm = re.sub(r"[^a-z0-9]+", "", channel.lower())
+            rank = next((idx for idx, preferred in enumerate(PREFERRED_YOUTUBE_CHANNELS)
+                         if re.sub(r"[^a-z0-9]+", "", preferred) in channel_norm
+                         or channel_norm in re.sub(r"[^a-z0-9]+", "", preferred)), None)
+            videos.append({
+                "title": snippet.get("title", "Video lesson"),
+                "channel": channel,
+                "video_id": video_id,
+                "url": f"https://www.youtube.com/watch?v={video_id}",
+                "thumbnail": snippet.get("thumbnails", {}).get("medium", {}).get("url"),
+                "preferred": rank is not None,
+                "rank": rank if rank is not None else len(PREFERRED_YOUTUBE_CHANNELS),
+            })
+        videos.sort(key=lambda item: item["rank"])
+        for item in videos:
+            item.pop("rank", None)
+        return jsonify({"configured": True, "videos": videos[:12], "channel_searches": fallback})
+    except (urllib.error.URLError, TimeoutError, ValueError, KeyError) as exc:
+        logger.warning("YouTube search failed: %s", exc)
+        return jsonify({"configured": True, "videos": [], "channel_searches": fallback})
+
+
+@app.route("/api/reanalyze", methods=["POST"])
+def reanalyze_saved_resume_api():
+    """Retry AI analysis for the current session's already uploaded PDF."""
+    resume_id = session.get("resume_id")
+    filename = session.get("resume_filename")
+    if not resume_id or not filename:
+        return jsonify({"error": "Upload a resume before retrying analysis."}), 400
+
+    upload_dir = os.path.join(app.config["UPLOAD_FOLDER"], resume_id)
+    resume_path = os.path.join(upload_dir, filename)
+    if not os.path.isfile(resume_path):
+        return jsonify({"error": "The saved resume could not be found. Please upload it again."}), 404
+
+    resume_text = extract_text_from_pdf(resume_path)
+    if not resume_text:
+        return jsonify({"error": "Could not extract text from the saved PDF. Please upload a text-based PDF."}), 422
+
+    try:
+        resume_analysis = run_resume_analysis(resume_text)
+    except Exception:
+        logger.exception("Resume re-analysis provider failed")
+        return jsonify({"error": "AI analysis is unavailable right now. Check the configured model and try again."}), 502
+
+    skill_gap_analysis = analyze_skill_gaps(resume_text, {})
+    try:
+        with open(os.path.join(upload_dir, "analysis.json"), "w", encoding="utf-8") as analysis_file:
+            json.dump({"resume_analysis": resume_analysis, "skill_gap_analysis": skill_gap_analysis}, analysis_file)
+    except OSError:
+        logger.exception("Could not save retried resume analysis")
+        return jsonify({"error": "Analysis completed, but could not be saved. Check workspace disk permissions."}), 500
+
+    return jsonify({
+        "resume_analysis": resume_analysis,
+        "filename": filename,
+        "llm_provider": get_llm_provider_name() or "Unavailable (Check credentials)",
+        "resume_id": resume_id,
+        "skill_gap_analysis": skill_gap_analysis,
+    })
 
 
 @app.route("/job", methods=["GET", "POST"])
@@ -1426,17 +2094,23 @@ def _is_api_request() -> bool:
 
 
 job_match_template = """\
-Role: You are an AI career intelligence engine.
+Role: You are an AI career intelligence engine and resume evaluator.
 
-Task: Based on the job description below, produce a structured job-fit analysis, resume keyword guidance, a tailored sample resume outline, and a match strength summary.
+Task: Based on the job description and candidate resume below, produce a factual job-fit analysis.
+
+STRICT FACTUAL GROUNDING & ANTI-HALLUCINATION RULES:
+1. Base all matching, candidate match score, skills evaluation, alignment, and gaps STRICTLY AND ONLY on the explicit facts provided in Candidate Resume Text.
+2. DO NOT invent, assume, or hallucinate candidate skills, past job titles, years of experience, or achievements that are not explicitly written in Candidate Resume Text.
+3. If no resume text is available (e.g. Candidate Resume Text states no resume uploaded), state clearly at the very top:
+"⚠️ No candidate resume uploaded for this session. Upload your resume on the Home page to get a personalized candidate match score, skill alignment, and gap analysis against this job description."
+4. List exact matching keywords vs missing keywords between the Job Description and Candidate Resume Text.
 
 Requirements:
 - Summarize the role, team focus, and core responsibilities.
-- Identify the top 8-10 keywords and phrases that should be included in the resume.
-- Provide a sample resume outline or tailored bullet list for this role.
-- Give a match strength score from 0-100, explaining how strongly the candidate fits the job.
-- Highlight the candidate's strongest alignment and any gaps if a resume is available.
-- Provide practical resume suggestions to improve fit for this position.
+- Identify top 8-10 essential keywords required by the job.
+- Evaluate match strength (0-100 score), strictly based on explicit resume overlap.
+- Highlight strongest alignment and explicit missing gaps.
+- Provide actionable resume tailoring recommendations.
 
 Job Description:
 {job_description}

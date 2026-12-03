@@ -6,11 +6,28 @@ from langchain_core.prompts import PromptTemplate
 logger = logging.getLogger(__name__)
 
 company_research_template = """\
-Role: You are an expert company intelligence analyst and career advisor.
+Role: You are an expert, fact-checked company intelligence analyst.
 
-Task: Generate a comprehensive research report for the company named "{company_name}".
+Task: Generate a research report for the company named "{company_name}".
 
-Produce the result in markdown with clearly labeled sections.
+CRITICAL FIRST STEP - COMPANY VERIFICATION:
+Verify if "{company_name}" is a real, existing, operating company or organization.
+- If "{company_name}" is an invalid name, random gibberish, non-existent entity, or unknown company, DO NOT invent facts, fake metrics, or fake salaries.
+- In that case, output ONLY the following exact message and NOTHING ELSE:
+
+### ❌ Company Not Found
+
+We could not find or verify details for the company name **"{company_name}"**. Please check the spelling or search for a well-known operating company (e.g., Google, Microsoft, Amazon, TCS, Infosys, Meta, Apple, etc.).
+
+---
+
+SECOND STEP - ACCURATE REPORT (Only if "{company_name}" is a real, verified company):
+Provide factual research in markdown with clearly labeled sections.
+
+STRICT ANTI-HALLUCINATION RULES:
+- ONLY state verified, real facts about "{company_name}".
+- DO NOT hallucinate, fabricate, or guess financial figures, salaries, or office details.
+- If specific numbers or salaries are not publicly available, state "Data not publicly disclosed" rather than inventing numbers.
 
 Sections:
 1. Company Overview
@@ -66,8 +83,6 @@ Sections:
    - Most Asked Questions: DSA questions, CS fundamentals, behavioral questions
    - Interview Experiences summary
 
-If exact data is not available, use educated estimates and clearly label them as estimates.
-
 Company:
 {company_name}
 """
@@ -80,6 +95,9 @@ company_research_prompt = PromptTemplate(
 
 def generate_company_research_report(company_name: str) -> str:
     """Generate a company research markdown report using the configured LLM."""
+    if not company_name or not company_name.strip():
+        return "### ❌ Company Not Found\n\nPlease enter a valid company name."
+
     try:
         from llm_helper import get_llm
     except ImportError:
@@ -93,7 +111,8 @@ def generate_company_research_report(company_name: str) -> str:
         )
 
     chain = company_research_prompt | llm
-    result = chain.invoke({"company_name": company_name})
+    result = chain.invoke({"company_name": company_name.strip()})
     if hasattr(result, "content"):
         return result.content
     return str(result)
+

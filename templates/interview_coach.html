@@ -164,7 +164,10 @@
                     <div id="betterAnswer" class="markdown-content mt-3 text-sm leading-6 text-dark-200"></div>
                 </article>
 
-                <div class="flex justify-end">
+                <div class="flex flex-wrap items-center justify-end gap-3">
+                    <button id="answerFollowUpBtn" type="button" class="hidden h-12 rounded-lg bg-violet-600 px-6 text-sm font-bold text-white hover:bg-violet-500">
+                        <i class="fa-solid fa-comments mr-2"></i>Answer Follow-up
+                    </button>
                     <button id="nextBtn" type="button" class="h-12 rounded-lg bg-white px-6 text-sm font-bold text-dark-950 hover:bg-dark-100">
                         Next Question <i class="fa-solid fa-arrow-right ml-2"></i>
                     </button>
@@ -352,7 +355,7 @@ $('setupForm').addEventListener('submit', async (event) => {
     const startBtn = $('startBtn');
     setBusy(startBtn, true, '<i class="fa-solid fa-spinner fa-spin mr-2"></i>Starting...');
     $('setupStatus').className = 'min-h-5 text-sm text-dark-300';
-    $('setupStatus').textContent = 'Generating a fresh question pool...';
+    $('setupStatus').textContent = 'Generating question pool...';
 
     try {
         const formData = new FormData(event.currentTarget);
@@ -396,14 +399,31 @@ $('answerForm').addEventListener('submit', async (event) => {
             $('nextBtn').textContent = 'View Final Report';
             $('nextBtn').dataset.complete = 'true';
             $('nextBtn').dataset.report = JSON.stringify(data.final_report);
-        } else {
-            $('nextBtn').innerHTML = data.has_follow_ups ? 'Answer Follow-up <i class="fa-solid fa-arrow-right ml-2"></i>' : 'Next Question <i class="fa-solid fa-arrow-right ml-2"></i>';
+            $('answerFollowUpBtn').classList.add('hidden');
+        } else if (data.has_follow_ups) {
+            $('answerFollowUpBtn').classList.remove('hidden');
+            $('answerFollowUpBtn').dataset.nextQuestion = JSON.stringify(data.next_question);
+            $('nextBtn').innerHTML = 'Skip Follow-up & Next Question <i class="fa-solid fa-arrow-right ml-2"></i>';
             $('nextBtn').dataset.complete = 'false';
+            $('nextBtn').dataset.hasFollowUps = 'true';
+        } else {
+            $('answerFollowUpBtn').classList.add('hidden');
+            $('nextBtn').innerHTML = 'Next Question <i class="fa-solid fa-arrow-right ml-2"></i>';
+            $('nextBtn').dataset.complete = 'false';
+            $('nextBtn').dataset.hasFollowUps = 'false';
         }
     } catch (error) {
         alert(error.message);
         submitBtn.disabled = false;
     }
+});
+
+$('answerFollowUpBtn').addEventListener('click', () => {
+    const nextQ = JSON.parse($('answerFollowUpBtn').dataset.nextQuestion || 'null');
+    if (nextQ) {
+        setQuestion(nextQ, state.currentIndex, state.totalQuestions, Math.max(0, Math.min(100, Math.round(((state.currentIndex + 1) / state.totalQuestions) * 100))));
+    }
+    $('answerFollowUpBtn').classList.add('hidden');
 });
 
 $('nextBtn').addEventListener('click', async () => {
@@ -412,13 +432,19 @@ $('nextBtn').addEventListener('click', async () => {
         return;
     }
     try {
-        const response = await fetch('/api/interview-coach/next', { method: 'POST' });
+        const hasFollowUps = $('nextBtn').dataset.hasFollowUps === 'true';
+        const response = await fetch('/api/interview-coach/next', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ skip_follow_up: hasFollowUps })
+        });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Unable to move to next question.');
         if (data.interview_complete) {
             renderFinalReport(data.final_report || {});
             return;
         }
+        $('answerFollowUpBtn').classList.add('hidden');
         setQuestion(data.current_question, data.current_index, data.total_questions, data.progress_percent);
     } catch (error) {
         alert(error.message);

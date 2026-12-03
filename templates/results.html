@@ -219,7 +219,7 @@
 
                     <!-- Hidden container holding raw markdown text -->
                     <div id="raw-markdown-content" class="hidden">{{ resume_analysis }}</div>
-                    
+
                     <!-- Beautifully rendered Markdown output -->
                     <div id="formatted-analysis" class="markdown-content animate__animated animate__fadeIn">
                         <div class="flex flex-col items-center justify-center py-12 text-dark-400">
@@ -227,6 +227,95 @@
                             <p class="text-xs">Formatting evaluation...</p>
                         </div>
                     </div>
+
+                    <!-- Skill Gap Analysis Section -->
+                    {% if skill_gap_analysis and skill_gap_analysis.get('gaps') %}
+                    <div id="skill-gap-section" class="mt-8 p-6 bg-dark-950/30 border border-brand-500/20 rounded-2xl animate__animated animate__fadeInUp">
+                        <div class="flex flex-col items-start space-y-4">
+                            <div class="flex items-center space-x-2">
+                                <div class="h-8 w-8 rounded-lg bg-brand-500/10 border border-brand-500/20 flex items-center justify-center text-brand-400 border-brand-500/20">
+                                    <i class="fa-solid fa-balance-scale"></i>
+                                </div>
+                                <div>
+                                    <h4 class="text-lg font-bold font-outfit text-white">Skill Gap Analysis</h4>
+                                    <p class="text-xs text-dark-400">Based on your resume and job requirements</p>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-4 text-sm">
+                                <div class="glass-panel rounded-xl p-4">
+                                    <p class="text-[10px] text-dark-400 uppercase tracking-widest">Skills Checked</p>
+                                    <p class="text-white font-medium">{{ skill_gap_analysis.get('total_skills_checked', 0) }}</p>
+                                </div>
+                                <div class="glass-panel rounded-xl p-4">
+                                    <p class="text-[10px] text-dark-400 uppercase tracking-widest">Skills with Gaps</p>
+                                    <p class="text-white font-medium text-brand-400">{{ skill_gap_analysis.get('skills_with_gaps', 0) }}</p>
+                                </div>
+                                <div class="glass-panel rounded-xl p-4">
+                                    <p class="text-[10px] text-dark-400 uppercase tracking-widest">Avg Priority</p>
+                                    <p class="text-white font-medium text-brand-400">{{ skill_gap_analysis.get('average_priority', 0) }}</p>
+                                </div>
+                            </div>
+
+                            <div class="mt-6 space-y-3 max-h-80 overflow-y-auto">
+                                <p class="text-[10px] text-dark-400 uppercase tracking-wider font-bold text-brand-400 mb-2">Priority Gaps (High to Low)</p>
+                                <ul class="space-y-2">
+                                    {% for gap in skill_gap_analysis.get('gaps', [])[:10] %}
+                                    <li class="p-3 bg-dark-950/50 rounded-xl border border-brand-500/10 hover:border-brand-500/20 transition-colors">
+                                        <div class="flex justify-between items-center mb-1">
+                                            <span class="text-white font-medium">{{ gap.skill|capitalize }}</span>
+                                            <span class="text-[10px] text-dark-400">{{ gap.priority }}</span>
+                                        </div>
+                                        <div class="text-[10px] text-dark-400">
+                                            Student Level: {{ gap.student_level_desc }} → Expected: {{ gap.expected_level_desc }} (Gap: {{ gap.gap }})
+                                        </div>
+                                    </li>
+                                    {% endfor %}
+                                </ul>
+
+                                {% if skill_gap_analysis.get('gaps')|length > 10 %}
+                                <p class="text-[10px] text-dark-400 italic">Showing top 10 of {{ skill_gap_analysis.get('gaps')|length }} skills analyzed</p>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    <!-- DSA Practice Resources Section -->
+                    {% if skill_gap_analysis and skill_gap_analysis.get('gaps') %}
+                    {% set weak_topics = [] %}
+                    {% for gap in skill_gap_analysis.get('gaps', []) %}
+                    {% if gap.gap > 0 and gap.student_level < 3 %}
+                    {% set skill_name = gap.skill %}
+                    {% do weak_topics.append(skill_name) %}
+                    {% endif %}
+                    {% endfor %}
+                    {% if weak_topics %}
+                    {% set dsa_resources = {
+                        "binary search": {
+                            "description": "Search a sorted array by repeatedly dividing the search interval",
+                            "leetcode_problems": [
+                                {"id": "704", "title": "Binary Search", "difficulty": "Easy", "url": "https://leetcode.com/problems/binary-search/"},
+                                {"id": "35", "title": "Search Insert Position", "difficulty": "Easy", "url": "https://leetcode.com/problems/search-insert-position/"},
+                            ],
+                            "gfg_problems": [
+                                {"id": "", "title": "Binary Search", "difficulty": "Easy", "url": "https://www.geeksforgeeks.org/binary-search/"},
+                            ],
+                        },
+                        "dynamic programming": {
+                            "description": "Solve problems by breaking them into overlapping subproblems",
+                            "leetcode_problems": [
+                                {"id": "70", "title": "Climbing Stairs", "difficulty": "Easy", "url": "https://leetcode.com/problems/climbing-stairs/"},
+                                {"id": "70", "title": "Coin Change", "difficulty": "Medium", "url": "https://leetcode.com/problems/coin-change/"},
+                            ],
+                            "gfg_problems": [
+                                {"id": "", "title": "Dynamic Programming Introduction", "difficulty": "Easy", "url": "https://www.geeksforgeeks.org/dynamic-programming/"},
+                            ],
+                        },
+                    } %}
+                    {% include 'dsa_practice.html' %}
+                    {% endif %}
+                    {% endif %}
                 </div>
             </div>
 

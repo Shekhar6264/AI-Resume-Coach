@@ -263,7 +263,8 @@ Difficulty Context:
 {difficulty_context}
 
 Requirements:
-- Generate {total_questions} questions TOTAL across all categories
+- Generate {total_questions} questions TOTAL
+- CRITICAL CATEGORY RULE: The candidate selected interview mode: "{mode}". If Mode is NOT "Mixed", EVERY generated question's "category" field MUST strictly match "{mode}" (e.g. if Mode is "Technical", category for ALL questions MUST be "technical"; if Mode is "HR", category MUST be "hr"; if Mode is "Project", category MUST be "project"; if Mode is "Resume", category MUST be "resume"; if Mode is "System Design", category MUST be "system_design"). Do NOT mix other question categories unless Mode is "Mixed".
 - Distribute as follows:
   * Technical Questions: {tech_count} (algorithms, data structures, frameworks, languages, tools from resume)
   * Project Questions: {project_count} (deep dives into specific projects mentioned in resume)
